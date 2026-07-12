@@ -5,19 +5,26 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>坦克大戰 (Tank Battle)</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Orbitron:wght@400;600;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="css/style.css">
 </head>
 
 <body>
-    <h1>坦克大戰</h1>
-    <p>操作: 方向鍵 (↑↓←→) 移動, 空白鍵 (Space) 射擊, I鍵 切換AI狀態, Enter鍵 進入下一關/重新開始</p>
-    <div id="game-container">
-        <canvas id="gameCanvas"></canvas>
-    </div>
-    <div class="controls">
-        <button id="startBtn">開始遊戲</button>
-        <button id="pauseBtn">暫停遊戲</button>
-        <button id="endBtn">結束遊戲</button>
+    <div id="cabinet">
+        <h1>坦克大戰</h1>
+        <p class="marquee-sub">TANK BATTLE ARCADE — INSERT COIN TO CONTINUE</p>
+        <p class="controls-hint">操作: 方向鍵 (↑↓←→) 移動, 空白鍵 (Space) 射擊, I鍵 切換AI狀態, Enter鍵 進入下一關/重新開始</p>
+        <div id="game-container">
+            <canvas id="gameCanvas"></canvas>
+            <div id="crt-overlay" aria-hidden="true"></div>
+        </div>
+        <div class="controls">
+            <button id="startBtn">開始遊戲</button>
+            <button id="pauseBtn">暫停遊戲</button>
+            <button id="endBtn">結束遊戲</button>
+        </div>
     </div>
 
     <!-- Mobile Controls -->

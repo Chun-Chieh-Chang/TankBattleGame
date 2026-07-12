@@ -1,5 +1,32 @@
+/* ============================================================
+   坦克大戰 — 復古街機霓虹風格 (Synthwave Arcade Cabinet)
+   色票: --void #0a0118 / --deep-purple #1a0b2e / --neon-cyan #05d9e8
+        --neon-magenta #ff2e97 / --neon-orange #ff9e00 / --neon-purple #9d4edd
+        --neon-yellow #f9f871
+   字體: 標題 "Press Start 2P"（像素街機） / 內文 "Orbitron"（科技感）
+   ============================================================ */
+
+:root {
+    --void: #0a0118;
+    --deep-purple: #1a0b2e;
+    --neon-cyan: #05d9e8;
+    --neon-magenta: #ff2e97;
+    --neon-orange: #ff9e00;
+    --neon-purple: #9d4edd;
+    --neon-yellow: #f9f871;
+    --cabinet-metal: #14101c;
+    --cabinet-metal-light: #241a30;
+}
+
+* {
+    box-sizing: border-box;
+}
+
 body {
-    background-color: #1a1a1a;
+    background:
+        radial-gradient(ellipse at 30% 20%, rgba(255, 46, 151, 0.10) 0%, transparent 45%),
+        radial-gradient(ellipse at 75% 80%, rgba(5, 217, 232, 0.10) 0%, transparent 45%),
+        var(--void);
     display: flex;
     flex-direction: column;
     justify-content: flex-start;
@@ -7,43 +34,101 @@ body {
     height: 100vh;
     margin: 0;
     overflow: hidden;
-    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif, "Microsoft JhengHei";
+    font-family: 'Orbitron', 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif, "Microsoft JhengHei";
     color: #fff;
 }
 
-h1 {
-    font-size: 6vmin;
-    margin: 2vmin 0 1vmin 0;
-    text-transform: uppercase;
-    letter-spacing: 0.3vmin;
-    background: linear-gradient(to bottom, #fff, #999);
-    -webkit-background-clip: text;
-    background-clip: text;
-    -webkit-text-fill-color: transparent;
-    font-weight: 900;
+/* ---------- 街機機台外框 ---------- */
+#cabinet {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    width: 100%;
+    height: 100%;
+    padding: 1.5vmin 2vmin 0.5vmin;
 }
 
-p {
-    font-size: 2vmin;
-    color: #888;
-    margin: 0 0 2vmin 0;
+h1 {
+    font-family: 'Press Start 2P', 'Orbitron', monospace;
+    font-size: 4vmin;
+    margin: 1vmin 0 0.5vmin 0;
+    text-transform: uppercase;
+    letter-spacing: 0.3vmin;
+    color: var(--neon-cyan);
+    text-shadow:
+        0 0 4px rgba(255, 255, 255, 0.8),
+        0 0 14px var(--neon-cyan),
+        0 0 28px var(--neon-cyan),
+        0 0 50px var(--neon-magenta);
+    animation: neonFlicker 6s infinite ease-in-out;
+}
+
+.marquee-sub {
+    font-family: 'Orbitron', monospace;
+    font-size: 1.3vmin;
+    letter-spacing: 0.35vmin;
+    color: var(--neon-magenta);
+    text-shadow: 0 0 8px var(--neon-magenta);
+    margin: 0 0 1vmin 0;
+    text-transform: uppercase;
+}
+
+.controls-hint {
+    font-family: 'Orbitron', monospace;
+    font-size: 1.5vmin;
+    color: #9a8fc2;
+    margin: 0 0 1.5vmin 0;
+    text-align: center;
+}
+
+/* 招牌霓虹燈偶爾閃爍一下，模擬老舊招牌但不要太頻繁分心 */
+@keyframes neonFlicker {
+
+    0%,
+    3%,
+    6%,
+    100% {
+        opacity: 1;
+    }
+
+    4% {
+        opacity: 0.75;
+    }
+
+    5% {
+        opacity: 1;
+    }
 }
 
 #game-container {
     position: relative;
     flex: 1;
-    /* Take all remaining vertical space */
-    width: 100vw;
+    width: 100%;
     display: flex;
     justify-content: center;
     align-items: center;
-    background: radial-gradient(circle, #222 0%, #111 100%);
+    min-height: 0;
+    padding: 1.2vmin;
+    border-radius: 1.5vmin;
+    background:
+        radial-gradient(circle at 50% 40%, var(--cabinet-metal-light) 0%, var(--cabinet-metal) 70%);
+    box-shadow:
+        inset 0 0 0 0.3vmin #000,
+        inset 0 0 2vmin rgba(0, 0, 0, 0.8),
+        0 0 3vmin rgba(5, 217, 232, 0.25),
+        0 0 6vmin rgba(255, 46, 151, 0.15);
+    border: 0.25vmin solid #2c2038;
 }
 
 canvas {
+    position: relative;
     background-color: #000;
-    border: 0.5vmin solid #444;
-    box-shadow: 0 0 8vmin rgba(0, 0, 0, 1);
+    border: 0.4vmin solid #05d9e8;
+    box-shadow:
+        0 0 1.5vmin rgba(5, 217, 232, 0.9),
+        0 0 4vmin rgba(255, 46, 151, 0.5),
+        inset 0 0 3vmin rgba(0, 0, 0, 0.6);
+    border-radius: 0.6vmin;
     width: 95vmin;
     height: 71.25vmin;
     object-fit: contain;
@@ -52,33 +137,100 @@ canvas {
     image-rendering: crisp-edges;
 }
 
+/* ---------- CRT 掃描線疊加層 ---------- */
+#crt-overlay {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 95vmin;
+    height: 71.25vmin;
+    transform: translate(-50%, -50%);
+    pointer-events: none;
+    border-radius: 0.6vmin;
+    background:
+        repeating-linear-gradient(to bottom,
+            rgba(0, 0, 0, 0.18) 0px,
+            rgba(0, 0, 0, 0.18) 1px,
+            transparent 1px,
+            transparent 3px),
+        radial-gradient(ellipse at center, transparent 55%, rgba(0, 0, 0, 0.45) 100%);
+    mix-blend-mode: multiply;
+    animation: crtFlicker 7s infinite;
+}
+
+@keyframes crtFlicker {
+
+    0%,
+    96%,
+    100% {
+        opacity: 0.9;
+    }
+
+    97% {
+        opacity: 0.75;
+    }
+
+    98% {
+        opacity: 0.9;
+    }
+}
+
 .controls {
-    margin: 5px 0 10px 0;
+    margin: 1.2vmin 0 1vmin 0;
     z-index: 10;
+    display: flex;
+    gap: 1.5vmin;
 }
 
 button {
-    background-color: #333;
-    color: #eee;
-    border: 0.2vmin solid #555;
+    background: linear-gradient(180deg, #2a1e3a 0%, #170f22 100%);
+    color: var(--neon-cyan);
+    border: 0.2vmin solid var(--neon-cyan);
     padding: 1vmin 3vmin;
-    font-size: 2vmin;
-    font-family: inherit;
+    font-size: 1.7vmin;
+    font-family: 'Orbitron', monospace;
+    font-weight: 600;
+    letter-spacing: 0.15vmin;
+    text-transform: uppercase;
     cursor: pointer;
-    margin: 0 1vmin;
-    transition: all 0.2s ease;
-    border-radius: 0.5vmin;
+    transition: all 0.15s ease;
+    border-radius: 0.4vmin;
+    box-shadow: 0 0 1vmin rgba(5, 217, 232, 0.5), inset 0 0 0.6vmin rgba(5, 217, 232, 0.15);
 }
 
 button:hover {
-    background-color: #777;
-    border-color: #aaa;
+    color: #fff;
+    background: linear-gradient(180deg, #3a2a4f 0%, #1f1530 100%);
+    box-shadow: 0 0 2vmin rgba(5, 217, 232, 0.9), inset 0 0 1vmin rgba(5, 217, 232, 0.3);
 }
 
-/* Mobile Controls */
+button:active {
+    transform: translateY(1px) scale(0.97);
+}
+
+#pauseBtn {
+    border-color: var(--neon-orange);
+    color: var(--neon-orange);
+    box-shadow: 0 0 1vmin rgba(255, 158, 0, 0.5), inset 0 0 0.6vmin rgba(255, 158, 0, 0.15);
+}
+
+#pauseBtn:hover {
+    box-shadow: 0 0 2vmin rgba(255, 158, 0, 0.9), inset 0 0 1vmin rgba(255, 158, 0, 0.3);
+}
+
+#endBtn {
+    border-color: var(--neon-magenta);
+    color: var(--neon-magenta);
+    box-shadow: 0 0 1vmin rgba(255, 46, 151, 0.5), inset 0 0 0.6vmin rgba(255, 46, 151, 0.15);
+}
+
+#endBtn:hover {
+    box-shadow: 0 0 2vmin rgba(255, 46, 151, 0.9), inset 0 0 1vmin rgba(255, 46, 151, 0.3);
+}
+
+/* ---------- Mobile Controls ---------- */
 #touch-controls {
     display: none;
-    /* Hidden by default on desktop */
     position: fixed;
     bottom: 20px;
     left: 20px;
@@ -86,7 +238,6 @@ button:hover {
     justify-content: space-between;
     align-items: flex-end;
     pointer-events: none;
-    /* Let clicks pass through empty space */
     z-index: 1000;
 }
 
@@ -100,9 +251,9 @@ button:hover {
 .dpad-btn,
 .action-btn {
     pointer-events: auto;
-    background: rgba(255, 255, 255, 0.2);
-    border: 2px solid rgba(255, 255, 255, 0.4);
-    color: rgba(255, 255, 255, 0.8);
+    background: rgba(10, 1, 24, 0.55);
+    border: 2px solid var(--neon-cyan);
+    color: var(--neon-cyan);
     border-radius: 50%;
     width: 60px;
     height: 60px;
@@ -114,11 +265,13 @@ button:hover {
     touch-action: manipulation;
     margin: 5px;
     backdrop-filter: blur(4px);
+    box-shadow: 0 0 12px rgba(5, 217, 232, 0.5);
 }
 
 .dpad-btn:active,
 .action-btn:active {
-    background: rgba(255, 255, 255, 0.5);
+    background: rgba(5, 217, 232, 0.3);
+    box-shadow: 0 0 20px rgba(5, 217, 232, 0.9);
 }
 
 #dpad {
@@ -142,11 +295,14 @@ button:hover {
 #btn-shoot {
     width: 80px;
     height: 80px;
-    background: rgba(255, 68, 68, 0.3);
-    border-color: rgba(255, 68, 68, 0.6);
+    background: rgba(255, 46, 151, 0.2);
+    border-color: var(--neon-magenta);
+    color: var(--neon-magenta);
     font-size: 30px;
+    box-shadow: 0 0 16px rgba(255, 46, 151, 0.6);
 }
 
 #btn-shoot:active {
-    background: rgba(255, 68, 68, 0.6);
+    background: rgba(255, 46, 151, 0.45);
+    box-shadow: 0 0 24px rgba(255, 46, 151, 0.9);
 }
