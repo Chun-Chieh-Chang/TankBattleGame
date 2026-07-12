@@ -34,6 +34,7 @@ window.addEventListener('load', function () {
     let backgroundOffset = 0;
     let screenShake = { x: 0, y: 0, intensity: 0, duration: 0 };
     let particles = [];
+    let bgGradientCache = null; // 霓虹背景漸層快取，避免每幀重新建立
     
     // --- 優化物件池與網格 ---
     let bulletPool, particlePool, spatialGrid;
@@ -46,26 +47,30 @@ window.addEventListener('load', function () {
         // Fallback or handle error
     }
 
-    // --- 顏色與敵人設定 ---
+    // --- 顏色與敵人設定（復古街機霓虹 Synthwave 色票） ---
     const COLORS = {
-        PLAYER: { main: '#00e676', accent: '#00c853', glow: 'rgba(0, 230, 118, 0.3)' },
-        ENEMY_NORMAL: { main: '#e57373', accent: '#d32f2f', glow: 'rgba(229, 115, 115, 0.3)' },
-        ENEMY_TOUGH: { main: '#ff7043', accent: '#d84315', glow: 'rgba(255, 112, 67, 0.3)' },
-        BULLET: '#ffffff',
-        BRICK: { main: '#a13d2d', highlight: '#d84315', shadow: '#6a281e', glow: 'rgba(161, 61, 45, 0.2)' },
-        STEEL: { main: '#b0bec5', highlight: '#e0e0e0', shadow: '#78909c', rivet: '#546e7a', glow: 'rgba(176, 190, 197, 0.2)' },
-        BUSH: { main: 'rgba(76, 175, 80, 0.8)', dark: 'rgba(56, 142, 60, 0.8)', light: 'rgba(129, 199, 132, 0.8)', glow: 'rgba(76, 175, 80, 0.3)' },
-        BASE: { main: '#ffd54f', shadow: '#ff8f00', destroyed: '#5a5a5a', glow: 'rgba(255, 213, 79, 0.4)' },
-        BACKGROUND: { main: '#0d1421', grid: 'rgba(100, 100, 100, 0.1)', accent: '#1a237e' },
-        EXPLOSION: ['#ffffff', '#ffd54f', '#ff7043', '#d84315'],
-        UI: { main: '#ffffff', accent: '#64b5f6', success: '#4caf50', warning: '#ff9800', danger: '#f44336' },
-        PARTICLE: { spark: '#ffeb3b', smoke: '#757575', energy: '#e1bee7' }
+        PLAYER: { main: '#05d9e8', accent: '#00fff0', glow: 'rgba(5, 217, 232, 0.65)' },
+        ENEMY_NORMAL: { main: '#ff2e97', accent: '#ff6ec7', glow: 'rgba(255, 46, 151, 0.6)' },
+        ENEMY_TOUGH: { main: '#ff9e00', accent: '#ffc766', glow: 'rgba(255, 158, 0, 0.6)' },
+        BULLET: '#f9f871',
+        BRICK: { main: '#c724b1', highlight: '#ff6ec7', shadow: '#5a0e63', glow: 'rgba(199, 36, 177, 0.35)' },
+        STEEL: { main: '#3fd1e0', highlight: '#b8fff5', shadow: '#0c4a52', rivet: '#05d9e8', glow: 'rgba(63, 209, 224, 0.35)' },
+        BUSH: { main: 'rgba(157, 78, 221, 0.55)', dark: 'rgba(90, 24, 154, 0.6)', light: 'rgba(200, 140, 255, 0.6)', glow: 'rgba(157, 78, 221, 0.4)' },
+        BASE: { main: '#f9f871', shadow: '#ff9e00', destroyed: '#3a2a4a', glow: 'rgba(249, 248, 113, 0.6)' },
+        BACKGROUND: { main: '#0a0118', grid: 'rgba(5, 217, 232, 0.16)', accent: '#1a0b2e', sun: ['#ff2e97', '#ff9e00', '#f9f871'] },
+        EXPLOSION: ['#ffffff', '#f9f871', '#ff9e00', '#ff2e97'],
+        UI: { main: '#f8f4ff', accent: '#05d9e8', success: '#00ff9c', warning: '#ff9e00', danger: '#ff2e97' },
+        PARTICLE: { spark: '#f9f871', smoke: '#9d4edd', energy: '#ff6ec7' }
     };
     const ENEMY_TYPES = {
         NORMAL: { colors: COLORS.ENEMY_NORMAL, health: 2, speed: 0.85, points: 100 }, // 增加血量和速度
         TOUGH: { colors: COLORS.ENEMY_TOUGH, health: 3, speed: 0.75, points: 300 },   // 增加血量和速度
-        ELITE: { colors: { main: '#ff1744', accent: '#d50000', glow: 'rgba(255, 23, 68, 0.4)' }, health: 4, speed: 0.9, points: 500 } // 新增精英敵人
+        ELITE: { colors: { main: '#9d4edd', accent: '#c77dff', glow: 'rgba(157, 78, 221, 0.65)' }, health: 4, speed: 0.9, points: 500 } // 新增精英敵人
     };
+
+    // --- 街機風格字型（需搭配 index.html 引入的 Google Fonts） ---
+    const FONT_DISPLAY = '"Press Start 2P", "Courier New", monospace'; // 像素標題字
+    const FONT_UI = '"Orbitron", "Courier New", monospace'; // HUD／內文字
 
     // --- AI 增強設定 ---
     const AI_CONFIG = {
@@ -84,12 +89,12 @@ window.addEventListener('load', function () {
 
     // --- 道具系統設定 ---
     const POWERUP_TYPES = {
-        RAPID_FIRE: { color: '#ff4444', symbol: 'R', duration: 600, points: 200 }, // 10秒快速射擊
-        ARMOR: { color: '#4444ff', symbol: 'A', duration: 900, points: 300 }, // 15秒護甲
-        EXTRA_LIFE: { color: '#44ff44', symbol: 'L', duration: 0, points: 500 }, // 額外生命
-        INVINCIBLE: { color: '#ffff44', symbol: 'S', duration: 300, points: 1000 }, // 5秒無敵星星
-        SHOTGUN: { color: '#ff00ff', symbol: 'W', duration: 600, points: 400 }, // 散彈槍
-        LASER: { color: '#00ffff', symbol: 'Z', duration: 400, points: 500 } // 雷射
+        RAPID_FIRE: { color: '#ff3860', symbol: 'R', duration: 600, points: 200 }, // 10秒快速射擊
+        ARMOR: { color: '#3fd1e0', symbol: 'A', duration: 900, points: 300 }, // 15秒護甲
+        EXTRA_LIFE: { color: '#00ff9c', symbol: 'L', duration: 0, points: 500 }, // 額外生命
+        INVINCIBLE: { color: '#f9f871', symbol: 'S', duration: 300, points: 1000 }, // 5秒無敵星星
+        SHOTGUN: { color: '#ff2e97', symbol: 'W', duration: 600, points: 400 }, // 散彈槍
+        LASER: { color: '#c77dff', symbol: 'Z', duration: 400, points: 500 } // 雷射
     };
     const POWERUP_SPAWN_CHANCE = 0.15; // 15%機率生成道具
     const POWERUP_SIZE = TILE_SIZE * 0.8;
@@ -221,23 +226,48 @@ window.addEventListener('load', function () {
         const bodyVOffset = size * 0.1;
         const bodyHOffset = size * 0.1;
 
+        // 地面陰影，讓戰車有懸浮於霓虹地板上的立體感
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
+        ctx.beginPath();
+        ctx.ellipse(rx + size / 2, ry + size * 0.9, size * 0.42, size * 0.14, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // 履帶（加上分段紋理，避免整塊死板）
         ctx.fillStyle = colors.accent;
         if (direction === 'up' || direction === 'down') {
             ctx.fillRect(rx, ry, treadWidth, size);
             ctx.fillRect(rx + size - treadWidth, ry, treadWidth, size);
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.3)';
+            for (let t = 1; t < size; t += 6) {
+                ctx.fillRect(rx, ry + t, treadWidth, 2);
+                ctx.fillRect(rx + size - treadWidth, ry + t, treadWidth, 2);
+            }
         } else {
             ctx.fillRect(rx, ry, size, treadWidth);
             ctx.fillRect(rx, ry + size - treadWidth, size, treadWidth);
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.3)';
+            for (let t = 1; t < size; t += 6) {
+                ctx.fillRect(rx + t, ry, 2, treadWidth);
+                ctx.fillRect(rx + t, ry + size - treadWidth, 2, treadWidth);
+            }
         }
 
-        ctx.fillStyle = colors.main;
+        // 車身：線性漸層做出霓虹斜切的立體感，並加上亮邊描邊
         let bodyRect;
         if (direction === 'up' || direction === 'down') {
             bodyRect = { x: rx + treadWidth, y: ry + bodyVOffset, w: bodyWidth, h: bodyHeight };
         } else {
             bodyRect = { x: rx + bodyHOffset, y: ry + treadWidth, w: bodyHeight, h: bodyWidth };
         }
+        const bodyGrad = ctx.createLinearGradient(bodyRect.x, bodyRect.y, bodyRect.x + bodyRect.w, bodyRect.y + bodyRect.h);
+        bodyGrad.addColorStop(0, colors.accent);
+        bodyGrad.addColorStop(0.5, colors.main);
+        bodyGrad.addColorStop(1, colors.accent);
+        ctx.fillStyle = bodyGrad;
         ctx.fillRect(bodyRect.x, bodyRect.y, bodyRect.w, bodyRect.h);
+        ctx.strokeStyle = colors.accent;
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(bodyRect.x + 0.75, bodyRect.y + 0.75, bodyRect.w - 1.5, bodyRect.h - 1.5);
 
         const cannonWidth = size * 0.15;
         const cannonLength = size * 0.4;
@@ -257,6 +287,15 @@ window.addEventListener('load', function () {
                 ctx.fillRect(bodyRect.x + bodyRect.w, bodyRect.y + bodyRect.h / 2 - cannonWidth / 2, cannonLength, cannonWidth);
                 break;
         }
+
+        // 駕駛艙艙蓋：車身中央的霓虹光點細節
+        ctx.fillStyle = colors.main;
+        ctx.beginPath();
+        ctx.arc(bodyRect.x + bodyRect.w / 2, bodyRect.y + bodyRect.h / 2, size * 0.1, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 1;
+        ctx.stroke();
     }
 
     class Tank {
@@ -289,78 +328,42 @@ window.addEventListener('load', function () {
             const rx = Math.round(x);
             const ry = Math.round(y);
 
-            // 發光效果
+            // 霓虹發光效果
             if (colors.glow) {
                 ctx.save();
                 ctx.shadowColor = colors.glow;
-                ctx.shadowBlur = 15;
-                this.drawTankBody(ctx, rx, ry, size, direction, colors);
+                ctx.shadowBlur = 18;
+                drawTankBody(ctx, rx, ry, size, direction, colors);
                 ctx.restore();
             } else {
-                this.drawTankBody(ctx, rx, ry, size, direction, colors);
-            }
-        }
-
-        drawTankBody(ctx, x, y, size, direction, colors) {
-            const treadWidth = size * 0.2;
-            const bodyWidth = size * 0.6;
-            const bodyHeight = size * 0.8;
-            const bodyVOffset = size * 0.1;
-            const bodyHOffset = size * 0.1;
-
-            ctx.fillStyle = colors.accent;
-            if (direction === 'up' || direction === 'down') {
-                ctx.fillRect(x, y, treadWidth, size);
-                ctx.fillRect(x + size - treadWidth, y, treadWidth, size);
-            } else {
-                ctx.fillRect(x, y, size, treadWidth);
-                ctx.fillRect(x, y + size - treadWidth, size, treadWidth);
-            }
-
-            ctx.fillStyle = colors.main;
-            let bodyRect;
-            if (direction === 'up' || direction === 'down') {
-                bodyRect = { x: x + treadWidth, y: y + bodyVOffset, w: bodyWidth, h: bodyHeight };
-            } else {
-                bodyRect = { x: x + bodyHOffset, y: y + treadWidth, w: bodyHeight, h: bodyWidth };
-            }
-            ctx.fillRect(bodyRect.x, bodyRect.y, bodyRect.w, bodyRect.h);
-
-            const cannonWidth = size * 0.15;
-            const cannonLength = size * 0.4;
-            ctx.fillStyle = colors.accent;
-
-            switch (direction) {
-                case 'up':
-                    ctx.fillRect(bodyRect.x + bodyRect.w / 2 - cannonWidth / 2, bodyRect.y - cannonLength, cannonWidth, cannonLength);
-                    break;
-                case 'down':
-                    ctx.fillRect(bodyRect.x + bodyRect.w / 2 - cannonWidth / 2, bodyRect.y + bodyRect.h, cannonWidth, cannonLength);
-                    break;
-                case 'left':
-                    ctx.fillRect(bodyRect.x - cannonLength, bodyRect.y + bodyRect.h / 2 - cannonWidth / 2, cannonLength, cannonWidth);
-                    break;
-                case 'right':
-                    ctx.fillRect(bodyRect.x + bodyRect.w, bodyRect.y + bodyRect.h / 2 - cannonWidth / 2, cannonLength, cannonWidth);
-                    break;
+                drawTankBody(ctx, rx, ry, size, direction, colors);
             }
         }
 
         getCollider() {
             const rect = { x: this.x, y: this.y, width: this.width, height: this.height };
 
-            // Check Base
-            if (base && !base.destroyed && checkCollision(rect, base)) return base;
-
-            // Check Walls
-            for (const wall of walls) {
-                if (checkCollision(rect, wall)) return wall;
+            // Check Base + Walls：改用 collisionGrid 做 O(1) 網格查詢（通常只需檢查 1~4 格），
+            // 取代原本每次移動都要掃描整個 walls 陣列的 O(walls) 做法。
+            const candidates = getWallCandidates(rect);
+            if (candidates) {
+                for (const obstacle of candidates) {
+                    if (checkCollision(rect, obstacle)) return obstacle;
+                }
+            } else {
+                // Fallback：collisionGrid 尚未建立時（例如遊戲剛啟動的極早期），退回原本線性掃描，確保行為不中斷
+                if (base && !base.destroyed && checkCollision(rect, base)) return base;
+                for (const wall of walls) {
+                    if (checkCollision(rect, wall)) return wall;
+                }
             }
 
-            // Check Tanks
-            const otherTanks = [player, ...enemies].filter(t => t !== this && t);
-            for (const tank of otherTanks) {
-                if (checkCollision(rect, tank)) return tank;
+            // Check Tanks：戰車數量通常很少（<10），直接掃描即可，
+            // 改用手動迴圈取代 [player, ...enemies].filter(...)，避免每次呼叫都產生新陣列造成 GC 壓力
+            if (player && player !== this && checkCollision(rect, player)) return player;
+            for (let i = 0; i < enemies.length; i++) {
+                const tank = enemies[i];
+                if (tank !== this && checkCollision(rect, tank)) return tank;
             }
 
             return null;
@@ -1533,15 +1536,19 @@ window.addEventListener('load', function () {
         }
 
         // 同步碰撞網格，用於優化尋路
+        // 注意：格子內直接存「物件參照」而非單純的 true/false。
+        // isGridPositionBlocked() 只做真值判斷，物件參照一樣是 truthy，行為不變；
+        // 同時 getWallCandidates()／isPathClear() 可以直接拿到牆壁/基地物件做精確碰撞判定，
+        // 讓 A* 尋路、一般移動碰撞、視線判定三處共用同一份網格資料，不必各自維護一套邏輯。
         static syncCollisionGrid() {
-            collisionGrid = Array(MAP_HEIGHT_TILES).fill().map(() => Array(MAP_WIDTH_TILES).fill(false));
+            collisionGrid = Array(MAP_HEIGHT_TILES).fill().map(() => Array(MAP_WIDTH_TILES).fill(null));
 
             // 標記牆壁
             walls.forEach(w => {
                 const r = Math.round(w.y / TILE_SIZE);
                 const c = Math.round(w.x / TILE_SIZE);
                 if (r >= 0 && r < MAP_HEIGHT_TILES && c >= 0 && c < MAP_WIDTH_TILES) {
-                    collisionGrid[r][c] = true;
+                    collisionGrid[r][c] = w;
                 }
             });
 
@@ -1550,7 +1557,7 @@ window.addEventListener('load', function () {
                 const r = Math.round(base.y / TILE_SIZE);
                 const c = Math.round(base.x / TILE_SIZE);
                 if (r >= 0 && r < MAP_HEIGHT_TILES && c >= 0 && c < MAP_WIDTH_TILES) {
-                    collisionGrid[r][c] = true;
+                    collisionGrid[r][c] = base;
                 }
             }
         }
@@ -1836,7 +1843,23 @@ window.addEventListener('load', function () {
                 case 'right': this.x += this.speed * timeScale; break;
             }
         }
-        draw(ctx) { ctx.fillStyle = COLORS.BULLET; ctx.beginPath(); ctx.arc(this.x + this.width / 2, this.y + this.height / 2, this.width / 2, 0, Math.PI * 2); ctx.fill(); }
+        draw(ctx) {
+            const cx = this.x + this.width / 2, cy = this.y + this.height / 2;
+            ctx.save();
+            ctx.shadowColor = COLORS.BULLET;
+            ctx.shadowBlur = 10;
+            ctx.fillStyle = COLORS.BULLET;
+            ctx.beginPath();
+            ctx.arc(cx, cy, this.width / 2, 0, Math.PI * 2);
+            ctx.fill();
+            // 白熱核心
+            ctx.shadowBlur = 0;
+            ctx.fillStyle = '#ffffff';
+            ctx.beginPath();
+            ctx.arc(cx, cy, this.width / 4, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+        }
     }
 
     class Wall {
@@ -1852,30 +1875,67 @@ window.addEventListener('load', function () {
                         ctx.fillStyle = COLORS.BRICK.highlight; ctx.fillRect(brickX + 1, brickY + 1, brickW - 4, 1);
                     }
                 }
+                // 霓虹電路邊框：靠亮色細線營造發光感，不用 shadowBlur（牆壁數量多，逐塊發光太耗效能）
+                ctx.strokeStyle = COLORS.BRICK.highlight;
+                ctx.lineWidth = 1;
+                ctx.strokeRect(this.x + 0.5, this.y + 0.5, this.width - 1, this.height - 1);
             } else {
                 const grad = ctx.createLinearGradient(this.x, this.y, this.x + this.width, this.y + this.height);
                 grad.addColorStop(0, COLORS.STEEL.highlight); grad.addColorStop(0.5, COLORS.STEEL.main); grad.addColorStop(1, COLORS.STEEL.shadow);
                 ctx.fillStyle = grad; ctx.fillRect(this.x, this.y, this.width, this.height);
-                ctx.strokeStyle = COLORS.STEEL.shadow; ctx.lineWidth = 2; ctx.strokeRect(this.x, this.y, this.width, this.height);
-                ctx.fillStyle = COLORS.STEEL.rivet; const rivetSize = 4;
+                ctx.strokeStyle = COLORS.STEEL.rivet; ctx.lineWidth = 2; ctx.strokeRect(this.x + 1, this.y + 1, this.width - 2, this.height - 2);
+                ctx.fillStyle = COLORS.STEEL.highlight; const rivetSize = 4;
                 ctx.fillRect(this.x + 2, this.y + 2, rivetSize, rivetSize); ctx.fillRect(this.x + this.width - rivetSize - 2, this.y + 2, rivetSize, rivetSize);
                 ctx.fillRect(this.x + 2, this.y + this.height - rivetSize - 2, rivetSize, rivetSize); ctx.fillRect(this.x + this.width - rivetSize - 2, this.y + this.height - rivetSize - 2, rivetSize, rivetSize);
             }
         }
     }
 
+    // 批次繪製所有牆壁的霓虹發光外框：把同類型牆壁的邊框合併成單一 path，
+    // 只需設定「一次」shadowBlur 就能讓所有磚牆/鋼板同時發光，
+    // 避免每塊牆各自 ctx.save()/shadowBlur 造成的效能負擔（一個關卡可能有上百塊牆）。
+    function drawWallGlowOverlay(ctx) {
+        if (!walls.length) return;
+        ctx.save();
+        ctx.lineWidth = 1;
+        ctx.shadowBlur = 8;
+
+        ctx.shadowColor = COLORS.BRICK.main;
+        ctx.strokeStyle = COLORS.BRICK.highlight;
+        ctx.beginPath();
+        for (const w of walls) {
+            if (w.type !== 'steel') ctx.rect(w.x + 0.5, w.y + 0.5, w.width - 1, w.height - 1);
+        }
+        ctx.stroke();
+
+        ctx.shadowColor = COLORS.STEEL.main;
+        ctx.strokeStyle = COLORS.STEEL.highlight;
+        ctx.beginPath();
+        for (const w of walls) {
+            if (w.type === 'steel') ctx.rect(w.x + 0.5, w.y + 0.5, w.width - 1, w.height - 1);
+        }
+        ctx.stroke();
+
+        ctx.restore();
+    }
+
     class Base {
         constructor(x, y) { this.x = x; this.y = y; this.width = TILE_SIZE; this.height = TILE_SIZE; this.destroyed = false; }
         draw(ctx) {
             const w = this.width, h = this.height, x = this.x, y = this.y;
+            ctx.save();
             if (!this.destroyed) {
+                ctx.shadowColor = COLORS.BASE.glow;
+                ctx.shadowBlur = 16;
                 ctx.fillStyle = COLORS.BASE.shadow; ctx.fillRect(x + w * 0.3, y + h * 0.2, w * 0.4, h * 0.6); ctx.fillRect(x + w * 0.2, y + h * 0.3, w * 0.6, h * 0.4);
                 ctx.fillStyle = COLORS.BASE.main; ctx.fillRect(x + w * 0.4, y + h * 0.1, w * 0.2, h * 0.8); ctx.fillRect(x + w * 0.3, y + h * 0.2, w * 0.4, h * 0.6); ctx.fillRect(x + w * 0.2, y + h * 0.3, w * 0.6, h * 0.2);
+                ctx.shadowBlur = 0;
                 ctx.fillStyle = COLORS.BACKGROUND.main; ctx.fillRect(x + w * 0.45, y + h * 0.25, w * 0.1, h * 0.1);
             } else {
                 ctx.fillStyle = COLORS.BASE.destroyed; ctx.fillRect(x + w * 0.4, y + h * 0.1, w * 0.2, h * 0.8); ctx.fillRect(x + w * 0.3, y + h * 0.2, w * 0.4, h * 0.6); ctx.fillRect(x + w * 0.2, y + h * 0.3, w * 0.6, h * 0.2);
-                ctx.strokeStyle = '#ff3d00'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(x + w * 0.2, y + h * 0.2); ctx.lineTo(x + w * 0.8, y + h * 0.8); ctx.moveTo(x + w * 0.8, y + h * 0.2); ctx.lineTo(x + w * 0.2, y + h * 0.8); ctx.stroke();
+                ctx.strokeStyle = COLORS.ENEMY_NORMAL.main; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(x + w * 0.2, y + h * 0.2); ctx.lineTo(x + w * 0.8, y + h * 0.8); ctx.moveTo(x + w * 0.8, y + h * 0.2); ctx.lineTo(x + w * 0.2, y + h * 0.8); ctx.stroke();
             }
+            ctx.restore();
         }
     }
 
@@ -2019,20 +2079,29 @@ window.addEventListener('load', function () {
                 return;
             }
 
-            // 道具背景
-            ctx.fillStyle = this.config.color;
+            const cx = this.x + this.width / 2, cy = this.y + this.height / 2;
+
+            ctx.save();
+            ctx.shadowColor = this.config.color;
+            ctx.shadowBlur = 14;
+
+            // 深空底板
+            ctx.fillStyle = 'rgba(10, 1, 24, 0.85)';
             ctx.fillRect(this.x, this.y, this.width, this.height);
 
-            // 道具邊框
-            ctx.strokeStyle = '#ffffff';
+            // 霓虹邊框
+            ctx.strokeStyle = this.config.color;
             ctx.lineWidth = 2;
-            ctx.strokeRect(this.x, this.y, this.width, this.height);
+            ctx.strokeRect(this.x + 1, this.y + 1, this.width - 2, this.height - 2);
 
             // 道具符號
-            ctx.fillStyle = '#ffffff';
-            ctx.font = 'bold 24px "Courier New", Courier, monospace';
+            ctx.shadowBlur = 6;
+            ctx.fillStyle = this.config.color;
+            ctx.font = `bold ${Math.round(this.width * 0.5)}px ${FONT_UI}`;
             ctx.textAlign = 'center';
-            ctx.fillText(this.config.symbol, this.x + this.width / 2, this.y + this.height / 2 + 8);
+            ctx.textBaseline = 'middle';
+            ctx.fillText(this.config.symbol, cx, cy + 1);
+            ctx.restore();
         }
 
         isExpired() {
@@ -2047,6 +2116,30 @@ window.addEventListener('load', function () {
         createScreenShake(size / 10, 15);
     }
     function checkCollision(rect1, rect2) { if (!rect1 || !rect2) return false; return rect1.x < rect2.x + rect2.width && rect1.x + rect1.width > rect2.x && rect1.y < rect2.y + rect2.height && rect1.y + rect1.height > rect2.y; }
+
+    // 依據矩形範圍，從 collisionGrid 取得可能碰撞的牆壁/基地物件
+    // 牆壁與基地都是精確對齊 TILE_SIZE 的正方形，因此可以用網格座標直接查詢，
+    // 取代原本「掃描整個 walls 陣列」的 O(walls) 做法，改成 O(涵蓋的格子數，最多約 4 格)。
+    // 回傳 null 代表 collisionGrid 尚未就緒，呼叫端應退回原本的線性掃描。
+    function getWallCandidates(rect) {
+        if (!collisionGrid.length) return null;
+
+        const startCol = Math.max(0, Math.floor(rect.x / TILE_SIZE));
+        const endCol = Math.min(MAP_WIDTH_TILES - 1, Math.floor((rect.x + rect.width) / TILE_SIZE));
+        const startRow = Math.max(0, Math.floor(rect.y / TILE_SIZE));
+        const endRow = Math.min(MAP_HEIGHT_TILES - 1, Math.floor((rect.y + rect.height) / TILE_SIZE));
+
+        const candidates = [];
+        for (let r = startRow; r <= endRow; r++) {
+            const gridRow = collisionGrid[r];
+            if (!gridRow) continue;
+            for (let c = startCol; c <= endCol; c++) {
+                const obstacle = gridRow[c];
+                if (obstacle) candidates.push(obstacle);
+            }
+        }
+        return candidates;
+    }
 
     // --- 計分系統函數 ---
     function addScore(points) {
@@ -2107,17 +2200,6 @@ window.addEventListener('load', function () {
         if (!VISUAL_EFFECTS.SCREEN_SHAKE) return;
         screenShake.intensity = intensity;
         screenShake.duration = duration;
-    }
-    function initAudio() {
-        if (!AUDIO_ENABLED || audioInitialized) return;
-        try {
-            audioContext = new (window.AudioContext || window.webkitAudioContext)();
-            audioInitialized = true;
-            console.log('音效系統初始化成功');
-        } catch (e) {
-            console.log('音效系統初始化失敗:', e);
-            audioInitialized = false;
-        }
     }
 
     function playSound(soundType) {
@@ -2383,13 +2465,33 @@ window.addEventListener('load', function () {
         const stepSize = TILE_SIZE / 4;
         const steps = Math.floor(distance / stepSize);
         if (steps < 2) return true;
+
+        // 牆壁精確對齊 TILE_SIZE 網格，所以「這個點落在哪個 wall 裡」等同於「這個點落在哪個網格格子」，
+        // 可以直接用 collisionGrid 做 O(1) 查詢，取代原本每一步都要掃描整個 walls 陣列（O(steps × walls)）。
+        // 敵人每幀都可能呼叫這個函式判斷是否能看到目標，這裡是熱路徑，優化效益最大。
+        const gridReady = collisionGrid.length > 0;
+
         for (let i = 1; i < steps; i++) {
             const t = i / steps;
             const px = point1.x + t * dx;
             const py = point1.y + t * dy;
-            for (const wall of walls) {
-                if (px >= wall.x && px <= wall.x + wall.width && py >= wall.y && py <= wall.y + wall.height) {
-                    return false;
+
+            if (gridReady) {
+                const col = Math.floor(px / TILE_SIZE);
+                const row = Math.floor(py / TILE_SIZE);
+                if (row >= 0 && row < MAP_HEIGHT_TILES && col >= 0 && col < MAP_WIDTH_TILES) {
+                    const obstacle = collisionGrid[row][col];
+                    // 保持原本行為：這裡只擋牆壁，不擋基地（原本的線性掃描只跑 walls 陣列，沒有檢查 base）
+                    if (obstacle && obstacle !== base) {
+                        return false;
+                    }
+                }
+            } else {
+                // Fallback：collisionGrid 尚未建立時退回原本線性掃描
+                for (const wall of walls) {
+                    if (px >= wall.x && px <= wall.x + wall.width && py >= wall.y && py <= wall.y + wall.height) {
+                        return false;
+                    }
                 }
             }
         }
@@ -2663,7 +2765,7 @@ window.addEventListener('load', function () {
                                     playSound('EXPLOSION');
                                 }
                             } else if (wall.type === 'steel') {
-                                playSound('MetalHit'); 
+                                playSound('EXPLOSION'); 
                             }
                             bulletRemoved = true;
                             break; 
@@ -2830,6 +2932,7 @@ window.addEventListener('load', function () {
 
         if (base) base.draw(ctx);
         walls.forEach(w => w.draw(ctx));
+        drawWallGlowOverlay(ctx);
         powerUps.forEach(p => p.draw(ctx));
         if (player) player.draw(ctx);
         enemies.forEach(e => e.draw(ctx));
@@ -2844,10 +2947,10 @@ window.addEventListener('load', function () {
 
         drawUI(ctx);
 
-        if (gameState === 'LEVEL_CLEAR') { drawMessageScreen('LEVEL CLEAR', 'Press Enter or Click to Start Next Level', 'white'); }
-        else if (gameState === 'GAME_OVER') { drawMessageScreen('GAME OVER', 'Press Enter or Click to Restart', 'red', 70); }
-        else if (gameState === 'PAUSED') { drawMessageScreen('PAUSED', 'Press Pause button to continue', '#00bcd4'); }
-        else if (gameState === 'MENU') { drawMessageScreen('TANK BATTLE', 'Click "Start Game" to begin', '#00e676', 60); }
+        if (gameState === 'LEVEL_CLEAR') { drawMessageScreen('LEVEL CLEAR', 'PRESS ENTER OR CLICK TO CONTINUE', COLORS.UI.success); }
+        else if (gameState === 'GAME_OVER') { drawMessageScreen('GAME OVER', 'PRESS ENTER OR CLICK TO RESTART', COLORS.ENEMY_NORMAL.main, 70); }
+        else if (gameState === 'PAUSED') { drawMessageScreen('PAUSED', 'PRESS PAUSE TO CONTINUE', COLORS.PLAYER.main); }
+        else if (gameState === 'MENU') { drawMessageScreen('TANK BATTLE', 'CLICK "START GAME" TO BEGIN', COLORS.UI.accent, 60); }
     }
 
     function drawAnimatedBackground(ctx) {
@@ -2857,105 +2960,145 @@ window.addEventListener('load', function () {
             return;
         }
 
-        // 游式背景
-        const gradient = ctx.createLinearGradient(0, 0, canvas.width, canvas.height);
-        gradient.addColorStop(0, COLORS.BACKGROUND.main);
-        gradient.addColorStop(1, COLORS.BACKGROUND.accent);
-        ctx.fillStyle = gradient;
+        // 深空霓虹漸層背景（戰場中央微亮，邊緣沉入虛空）— 只建立一次並快取，不必每幀重建
+        if (!bgGradientCache) {
+            bgGradientCache = ctx.createRadialGradient(
+                canvas.width / 2, canvas.height / 2, 0,
+                canvas.width / 2, canvas.height / 2, Math.max(canvas.width, canvas.height) * 0.75
+            );
+            bgGradientCache.addColorStop(0, COLORS.BACKGROUND.accent);
+            bgGradientCache.addColorStop(0.55, COLORS.BACKGROUND.main);
+            bgGradientCache.addColorStop(1, '#000000');
+        }
+        ctx.fillStyle = bgGradientCache;
         ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-        // 動畫網格
+        // 霓虹格線地板（Tron 風格）：所有線條合併成單一 path 只呼叫一次 stroke()，
+        // 比原本「每條線各自 beginPath/stroke」快非常多，發光效果也只需套用一次。
         backgroundOffset += 0.5;
+        const gridSize = TILE_SIZE;
+        const offset = backgroundOffset % gridSize;
+
+        ctx.save();
         ctx.strokeStyle = COLORS.BACKGROUND.grid;
         ctx.lineWidth = 1;
-
-        const gridSize = TILE_SIZE;
-        for (let x = -gridSize + (backgroundOffset % gridSize); x < canvas.width; x += gridSize) {
-            ctx.beginPath();
+        ctx.shadowColor = COLORS.PLAYER.glow;
+        ctx.shadowBlur = 6;
+        ctx.beginPath();
+        for (let x = -gridSize + offset; x < canvas.width; x += gridSize) {
             ctx.moveTo(x, 0);
             ctx.lineTo(x, canvas.height);
-            ctx.stroke();
         }
-
-        for (let y = -gridSize + (backgroundOffset % gridSize); y < canvas.height; y += gridSize) {
-            ctx.beginPath();
+        for (let y = -gridSize + offset; y < canvas.height; y += gridSize) {
             ctx.moveTo(0, y);
             ctx.lineTo(canvas.width, y);
-            ctx.stroke();
         }
+        ctx.stroke();
+        ctx.restore();
+    }
+
+    // 自動縮小字級直到文字寬度不超過 maxWidth，避免像素字體在不同標題長度下爆版
+    function fitFontSize(ctx, text, maxWidth, startSize, fontFamily) {
+        let size = startSize;
+        ctx.font = `${size}px ${fontFamily}`;
+        while (ctx.measureText(text).width > maxWidth && size > 8) {
+            size -= 2;
+            ctx.font = `${size}px ${fontFamily}`;
+        }
+        return size;
     }
 
     function drawMessageScreen(title, subtitle, color, titleSize = 50) {
-        ctx.fillStyle = 'rgba(0, 0, 0, 0.7)'; ctx.fillRect(0, 0, canvas.width, canvas.height);
-        ctx.fillStyle = color; ctx.font = `${titleSize}px "Courier New", Courier, monospace`;
-        ctx.textAlign = 'center'; ctx.fillText(title, canvas.width / 2, canvas.height / 2 - 20);
-        if (subtitle) { ctx.font = '30px "Courier New", Courier, monospace'; ctx.fillText(subtitle, canvas.width / 2, canvas.height / 2 + 40); }
+        ctx.save();
+        ctx.fillStyle = 'rgba(10, 1, 24, 0.82)';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.textAlign = 'center';
+
+        const fittedSize = fitFontSize(ctx, title, canvas.width - 60, Math.round(titleSize * 0.55), FONT_DISPLAY);
+        ctx.font = `${fittedSize}px ${FONT_DISPLAY}`;
+        ctx.fillStyle = color;
+        ctx.shadowColor = color;
+        ctx.shadowBlur = 20;
+        ctx.fillText(title, canvas.width / 2, canvas.height / 2 - 20);
+        ctx.shadowBlur = 35; // 疊加第二層更寬的光暈，加強霓虹招牌感
+        ctx.fillText(title, canvas.width / 2, canvas.height / 2 - 20);
+
+        if (subtitle) {
+            const subSize = fitFontSize(ctx, subtitle, canvas.width - 80, 16, FONT_UI);
+            ctx.font = `${subSize}px ${FONT_UI}`;
+            ctx.fillStyle = COLORS.UI.main;
+            ctx.shadowColor = COLORS.UI.main;
+            ctx.shadowBlur = 6;
+            ctx.fillText(subtitle, canvas.width / 2, canvas.height / 2 + 40);
+        }
+        ctx.restore();
+    }
+
+    // HUD 面板背景：半透明深空底 + 霓虹描邊，取代原本毫無底板、容易被戰場蓋過的純文字
+    function drawHUDPanel(ctx, x, y, w, h, glowColor) {
+        ctx.save();
+        ctx.fillStyle = 'rgba(10, 1, 24, 0.55)';
+        ctx.fillRect(x, y, w, h);
+        ctx.strokeStyle = glowColor;
+        ctx.lineWidth = 1;
+        ctx.shadowColor = glowColor;
+        ctx.shadowBlur = 6;
+        ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
+        ctx.restore();
+    }
+
+    // 共用的霓虹發光文字繪製，統一 HUD 文字風格，避免每處各自重複 font/shadow 設定
+    function drawNeonText(ctx, text, x, y, options = {}) {
+        const { font = `16px ${FONT_UI}`, color = COLORS.UI.main, align = 'left', glow = null, glowBlur = 8 } = options;
+        ctx.save();
+        ctx.font = font;
+        ctx.textAlign = align;
+        ctx.fillStyle = color;
+        ctx.shadowColor = glow || color;
+        ctx.shadowBlur = glowBlur;
+        ctx.fillText(text, x, y);
+        ctx.restore();
     }
 
     function drawUI(ctx) {
-        ctx.fillStyle = COLORS.UI.main;
-        ctx.font = '22px "Courier New", Courier, monospace';
-        ctx.textAlign = 'left';
+        // 左上：生命 / 分數 面板
+        drawHUDPanel(ctx, 10, 10, 190, 88, COLORS.PLAYER.main);
+        drawTankBody(ctx, 22, 20, TANK_SIZE * 0.55, 'up', COLORS.PLAYER);
+        drawNeonText(ctx, 'x' + playerLives, 62, 40, { font: `18px ${FONT_UI}`, color: COLORS.UI.main, glow: COLORS.PLAYER.main });
+        drawNeonText(ctx, 'SCORE ' + playerScore.toLocaleString(), 20, 68, { font: `13px ${FONT_UI}`, color: COLORS.UI.main, glow: COLORS.PLAYER.main, glowBlur: 4 });
+        drawNeonText(ctx, 'HI ' + highScore.toLocaleString(), 20, 86, { font: `12px ${FONT_UI}`, color: COLORS.UI.warning, glow: COLORS.UI.warning, glowBlur: 4 });
 
-        // 生命顯示
-        drawTankBody(ctx, 15, 15, TANK_SIZE * 0.6, 'up', COLORS.PLAYER);
-        ctx.fillText('x ' + playerLives, 50, 35);
-
-        let yOffset = 125;
-
-        // 無敵狀態指示
+        // 狀態效果剩餘時間（無敵/道具）
+        let yOffset = 112;
         if (player && player.invincible) {
-            ctx.fillStyle = COLORS.UI.accent;
-            ctx.font = '18px "Courier New", Courier, monospace';
             const timeLeft = Math.ceil(player.invincibilityTimer / 60);
-            ctx.fillText('重生無敵: ' + timeLeft + 's', 15, yOffset);
-            yOffset += 25;
+            drawNeonText(ctx, '重生無敵 ' + timeLeft + 's', 15, yOffset, { font: `13px ${FONT_UI}`, color: COLORS.UI.accent, glow: COLORS.UI.accent, glowBlur: 5 });
+            yOffset += 20;
         }
-
-        // 道具效果指示
         if (player) {
-            ctx.font = '18px "Courier New", Courier, monospace';
-
             if (player.rapidFire) {
-                ctx.fillStyle = COLORS.UI.danger;
                 const timeLeft = Math.ceil(player.rapidFireTimer / 60);
-                ctx.fillText('快速射擊: ' + timeLeft + 's', 15, yOffset);
-                yOffset += 25;
+                drawNeonText(ctx, '快速射擊 ' + timeLeft + 's', 15, yOffset, { font: `13px ${FONT_UI}`, color: COLORS.UI.danger, glow: COLORS.UI.danger, glowBlur: 5 });
+                yOffset += 20;
             }
-
             if (player.armor) {
-                ctx.fillStyle = COLORS.UI.accent;
                 const timeLeft = Math.ceil(player.armorTimer / 60);
-                ctx.fillText('護甲: ' + timeLeft + 's', 15, yOffset);
-                yOffset += 25;
+                drawNeonText(ctx, '護甲 ' + timeLeft + 's', 15, yOffset, { font: `13px ${FONT_UI}`, color: COLORS.UI.accent, glow: COLORS.UI.accent, glowBlur: 5 });
+                yOffset += 20;
             }
-
             if (player.starInvincible) {
-                ctx.fillStyle = COLORS.UI.warning;
                 const timeLeft = Math.ceil(player.starInvincibleTimer / 60);
-                ctx.fillText('無敵星星: ' + timeLeft + 's', 15, yOffset);
-                yOffset += 25;
+                drawNeonText(ctx, '無敵星星 ' + timeLeft + 's', 15, yOffset, { font: `13px ${FONT_UI}`, color: COLORS.UI.warning, glow: COLORS.UI.warning, glowBlur: 5 });
+                yOffset += 20;
             }
         }
 
-        // 分數顯示
-        ctx.fillStyle = COLORS.UI.main;
-        ctx.font = '22px "Courier New", Courier, monospace';
-        ctx.fillText('分數: ' + playerScore.toLocaleString(), 15, 65);
-
-        // 最高分顯示
-        ctx.fillStyle = COLORS.UI.warning;
-        ctx.fillText('最高: ' + highScore.toLocaleString(), 15, 95);
-
-        // 關卡顯示
-        ctx.fillStyle = COLORS.UI.main;
-        ctx.textAlign = 'right';
-        ctx.fillText('關卡 ' + (currentLevel + 1), canvas.width - 15, 35);
-
-        // 敵人剩餘數量顯示（增強版）
-        ctx.fillStyle = COLORS.UI.danger;
-        ctx.font = '20px "Courier New", Courier, monospace';
-        ctx.fillText('敵人: ' + enemies.length, canvas.width - 15, 65);
+        // 右上：關卡 / 敵人 面板
+        const panelW = 160;
+        const panelX = canvas.width - 10 - panelW;
+        drawHUDPanel(ctx, panelX, 10, panelW, 58, COLORS.ENEMY_NORMAL.main);
+        drawNeonText(ctx, '關卡 ' + (currentLevel + 1), canvas.width - 20, 32, { font: `15px ${FONT_UI}`, color: COLORS.UI.main, align: 'right', glow: COLORS.UI.main, glowBlur: 4 });
+        drawNeonText(ctx, '敵人 ' + enemies.length, canvas.width - 20, 56, { font: `14px ${FONT_UI}`, color: COLORS.ENEMY_NORMAL.main, align: 'right', glow: COLORS.ENEMY_NORMAL.main, glowBlur: 5 });
 
         // 統計不同類型敵人數量
         const enemyTypes = { normal: 0, tough: 0, elite: 0 };
@@ -2972,38 +3115,32 @@ window.addEventListener('load', function () {
         if (enemyTypes.elite > 0) typeCount++;
 
         if (typeCount > 1) {
-            ctx.font = '14px "Courier New", Courier, monospace';
-            let yPos = 85;
+            let yPos = 90;
 
             if (enemyTypes.normal > 0) {
-                ctx.fillStyle = COLORS.ENEMY_NORMAL.main;
-                ctx.fillText('普通: ' + enemyTypes.normal, canvas.width - 15, yPos);
-                drawTankBody(ctx, canvas.width - 35, yPos - 12, TANK_SIZE * 0.3, 'down', COLORS.ENEMY_NORMAL);
+                drawNeonText(ctx, '普通 ' + enemyTypes.normal, canvas.width - 20, yPos, { font: `11px ${FONT_UI}`, color: COLORS.ENEMY_NORMAL.main, align: 'right', glowBlur: 3 });
+                drawTankBody(ctx, canvas.width - 40, yPos - 12, TANK_SIZE * 0.3, 'down', COLORS.ENEMY_NORMAL);
                 yPos += 18;
             }
 
             if (enemyTypes.tough > 0) {
-                ctx.fillStyle = COLORS.ENEMY_TOUGH.main;
-                ctx.fillText('強化: ' + enemyTypes.tough, canvas.width - 15, yPos);
-                drawTankBody(ctx, canvas.width - 35, yPos - 12, TANK_SIZE * 0.3, 'down', COLORS.ENEMY_TOUGH);
+                drawNeonText(ctx, '強化 ' + enemyTypes.tough, canvas.width - 20, yPos, { font: `11px ${FONT_UI}`, color: COLORS.ENEMY_TOUGH.main, align: 'right', glowBlur: 3 });
+                drawTankBody(ctx, canvas.width - 40, yPos - 12, TANK_SIZE * 0.3, 'down', COLORS.ENEMY_TOUGH);
                 yPos += 18;
             }
 
             if (enemyTypes.elite > 0) {
-                const eliteColors = { main: '#ff1744', accent: '#d50000', glow: 'rgba(255, 23, 68, 0.4)' };
-                ctx.fillStyle = eliteColors.main;
-                ctx.fillText('精英: ' + enemyTypes.elite, canvas.width - 15, yPos);
-                drawTankBody(ctx, canvas.width - 35, yPos - 12, TANK_SIZE * 0.3, 'down', eliteColors);
+                drawNeonText(ctx, '精英 ' + enemyTypes.elite, canvas.width - 20, yPos, { font: `11px ${FONT_UI}`, color: ENEMY_TYPES.ELITE.colors.main, align: 'right', glowBlur: 3 });
+                drawTankBody(ctx, canvas.width - 40, yPos - 12, TANK_SIZE * 0.3, 'down', ENEMY_TYPES.ELITE.colors);
             }
         } else if (enemies.length > 0) {
             // 只有一種類型敵人時，顯示對應的圖示
             if (enemyTypes.normal > 0) {
-                drawTankBody(ctx, canvas.width - 45, 45, TANK_SIZE * 0.5, 'down', COLORS.ENEMY_NORMAL);
+                drawTankBody(ctx, canvas.width - 45, 78, TANK_SIZE * 0.5, 'down', COLORS.ENEMY_NORMAL);
             } else if (enemyTypes.tough > 0) {
-                drawTankBody(ctx, canvas.width - 45, 45, TANK_SIZE * 0.5, 'down', COLORS.ENEMY_TOUGH);
+                drawTankBody(ctx, canvas.width - 45, 78, TANK_SIZE * 0.5, 'down', COLORS.ENEMY_TOUGH);
             } else if (enemyTypes.elite > 0) {
-                const eliteColors = { main: '#ff1744', accent: '#d50000', glow: 'rgba(255, 23, 68, 0.4)' };
-                drawTankBody(ctx, canvas.width - 45, 45, TANK_SIZE * 0.5, 'down', eliteColors);
+                drawTankBody(ctx, canvas.width - 45, 78, TANK_SIZE * 0.5, 'down', ENEMY_TYPES.ELITE.colors);
             }
         }
 
@@ -3013,55 +3150,44 @@ window.addEventListener('load', function () {
         }
     }
 
+
     function drawAIStatsPanel(ctx) {
         const panelX = 10; // 移到左上角
         const panelY = 200; // 移到更低的位置，避免擋住生命和分數顯示
         const panelWidth = 130; // 縮小寬度
         const panelHeight = 80; // 縮小高度
 
-        // 面板背景 - 降低透明度
-        ctx.fillStyle = 'rgba(0, 0, 0, 0.4)';
-        ctx.fillRect(panelX, panelY, panelWidth, panelHeight);
+        drawHUDPanel(ctx, panelX, panelY, panelWidth, panelHeight, COLORS.UI.accent);
 
-        ctx.strokeStyle = '#666666'; // 使用較淡的邊框
-        ctx.lineWidth = 1;
-        ctx.strokeRect(panelX, panelY, panelWidth, panelHeight);
-
-        // 標題 - 使用較小字體
-        ctx.fillStyle = '#cccccc';
-        ctx.font = '11px "Courier New", Courier, monospace';
-        ctx.textAlign = 'left';
-        ctx.fillText('AI狀態:', panelX + 3, panelY + 12);
+        // 標題
+        drawNeonText(ctx, 'AI狀態', panelX + 6, panelY + 15, { font: `11px ${FONT_UI}`, color: COLORS.UI.accent, glowBlur: 4 });
 
         // 統計敵人狀態
         const states = {};
-
         enemies.forEach(enemy => {
             states[enemy.aiState] = (states[enemy.aiState] || 0) + 1;
         });
 
-        let yOffset = panelY + 25;
-        ctx.font = '10px "Courier New", Courier, monospace';
+        let yOffset = panelY + 30;
 
         // 只顯示主要狀態，使用簡短標籤
         Object.entries(states).forEach(([state, count]) => {
             let stateText;
-            let color = '#cccccc';
+            let color = COLORS.UI.main;
 
             switch (state) {
                 case 'SEEKING': stateText = '尋找'; break;
-                case 'RETREATING': stateText = '撤退'; color = '#ffff88'; break;
-                case 'AMBUSHING': stateText = '埋伏'; color = '#cc88ff'; break;
-                case 'FLANKING': stateText = '包抄'; color = '#ffaa88'; break;
-                case 'COORDINATED_ATTACK': stateText = '協攻'; color = '#ff8888'; break;
-                case 'ESCAPING': stateText = '逃脫'; color = '#88ffff'; break;
+                case 'RETREATING': stateText = '撤退'; color = COLORS.UI.warning; break;
+                case 'AMBUSHING': stateText = '埋伏'; color = ENEMY_TYPES.ELITE.colors.main; break;
+                case 'FLANKING': stateText = '包抄'; color = COLORS.ENEMY_TOUGH.main; break;
+                case 'COORDINATED_ATTACK': stateText = '協攻'; color = COLORS.ENEMY_NORMAL.main; break;
+                case 'ESCAPING': stateText = '逃脫'; color = COLORS.PLAYER.main; break;
                 case 'MANEUVERING': stateText = '機動'; break;
                 default: stateText = state.substring(0, 4); // 截斷長狀態名
             }
 
-            ctx.fillStyle = color;
-            ctx.fillText(`${stateText}:${count}`, panelX + 3, yOffset);
-            yOffset += 12;
+            drawNeonText(ctx, `${stateText}:${count}`, panelX + 6, yOffset, { font: `10px ${FONT_UI}`, color, glowBlur: 3 });
+            yOffset += 13;
         });
     }
 
