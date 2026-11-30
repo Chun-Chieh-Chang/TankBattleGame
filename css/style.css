@@ -1,277 +1,261 @@
-/* ============================================================
-   坦克大戰 — 復古街機霓虹風格 (Synthwave Arcade Cabinet)
-   色票: --void #0a0118 / --deep-purple #1a0b2e / --neon-cyan #05d9e8
-        --neon-magenta #ff2e97 / --neon-orange #ff9e00 / --neon-purple #9d4edd
-        --neon-yellow #f9f871
-   字體: 標題 "Press Start 2P"（像素街機） / 內文 "Orbitron"（科技感）
-   ============================================================ */
-
 :root {
-    --void: #0a0118;
-    --deep-purple: #1a0b2e;
-    --neon-cyan: #05d9e8;
-    --neon-magenta: #ff2e97;
-    --neon-orange: #ff9e00;
-    --neon-purple: #9d4edd;
-    --neon-yellow: #f9f871;
-    --cabinet-metal: #14101c;
-    --cabinet-metal-light: #241a30;
+    color-scheme: dark;
+    --void: #070b11;
+    --surface: rgba(15, 23, 42, 0.72);
+    --surface-strong: rgba(15, 23, 42, 0.9);
+    --border: rgba(148, 163, 184, 0.24);
+    --text: #f1f5f9;
+    --muted: #94a3b8;
+    --accent: #60a5fa;
+    --accent-strong: #3b82f6;
+    --success: #34d399;
+    --warning: #fbbf24;
+    --danger: #f87171;
+    --shadow: 0 16px 48px rgba(0, 0, 0, 0.38);
 }
 
 * {
     box-sizing: border-box;
 }
 
+html,
 body {
-    background:
-        radial-gradient(ellipse at 30% 20%, rgba(255, 46, 151, 0.10) 0%, transparent 45%),
-        radial-gradient(ellipse at 75% 80%, rgba(5, 217, 232, 0.10) 0%, transparent 45%),
-        var(--void);
-    display: flex;
-    flex-direction: column;
-    justify-content: flex-start;
-    align-items: center;
-    height: 100vh;
-    margin: 0;
-    overflow: hidden;
-    font-family: 'Orbitron', 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif, "Microsoft JhengHei";
-    color: #fff;
-}
-
-/* ---------- 街機機台外框 ---------- */
-#cabinet {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
     width: 100%;
     height: 100%;
-    padding: 1.5vmin 2vmin 0.5vmin;
+    margin: 0;
+    overflow: hidden;
+    background: var(--void);
 }
 
-h1 {
-    font-family: 'Press Start 2P', 'Orbitron', monospace;
-    font-size: 4vmin;
-    margin: 1vmin 0 0.5vmin 0;
-    text-transform: uppercase;
-    letter-spacing: 0.3vmin;
-    color: var(--neon-cyan);
-    text-shadow:
-        0 0 4px rgba(255, 255, 255, 0.8),
-        0 0 14px var(--neon-cyan),
-        0 0 28px var(--neon-cyan),
-        0 0 50px var(--neon-magenta);
-    animation: neonFlicker 6s infinite ease-in-out;
+body {
+    font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft JhengHei", sans-serif;
+    font-size: 14px;
+    line-height: 1.5;
+    color: var(--text);
+    overscroll-behavior: none;
 }
 
-.marquee-sub {
-    font-family: 'Orbitron', monospace;
-    font-size: 1.3vmin;
-    letter-spacing: 0.35vmin;
-    color: var(--neon-magenta);
-    text-shadow: 0 0 8px var(--neon-magenta);
-    margin: 0 0 1vmin 0;
-    text-transform: uppercase;
+button {
+    font: inherit;
 }
 
+#cabinet {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    height: 100dvh;
+    overflow: hidden;
+    background: var(--void);
+}
+
+h1,
+.marquee-sub,
 .controls-hint {
-    font-family: 'Orbitron', monospace;
-    font-size: 1.5vmin;
-    color: #9a8fc2;
-    margin: 0 0 1.5vmin 0;
-    text-align: center;
-}
-
-/* 招牌霓虹燈偶爾閃爍一下，模擬老舊招牌但不要太頻繁分心 */
-@keyframes neonFlicker {
-
-    0%,
-    3%,
-    6%,
-    100% {
-        opacity: 1;
-    }
-
-    4% {
-        opacity: 0.75;
-    }
-
-    5% {
-        opacity: 1;
-    }
+    display: none;
 }
 
 #game-container {
-    position: relative;
-    flex: 1;
+    position: absolute;
+    inset: 0;
     width: 100%;
-    display: flex;
-    justify-content: center;
-    align-items: center;
-    min-height: 0;
-    padding: 1.2vmin;
-    border-radius: 1.5vmin;
+    height: 100%;
+    overflow: hidden;
     background:
-        radial-gradient(circle at 50% 40%, var(--cabinet-metal-light) 0%, var(--cabinet-metal) 70%);
-    box-shadow:
-        inset 0 0 0 0.3vmin #000,
-        inset 0 0 2vmin rgba(0, 0, 0, 0.8),
-        0 0 3vmin rgba(5, 217, 232, 0.25),
-        0 0 6vmin rgba(255, 46, 151, 0.15);
-    border: 0.25vmin solid #2c2038;
+        radial-gradient(circle at 50% 35%, rgba(59, 130, 246, 0.12), transparent 42%),
+        var(--void);
 }
 
-canvas {
-    position: relative;
-    background-color: #000;
-    border: 0.4vmin solid #05d9e8;
-    box-shadow:
-        0 0 1.5vmin rgba(5, 217, 232, 0.9),
-        0 0 4vmin rgba(255, 46, 151, 0.5),
-        inset 0 0 3vmin rgba(0, 0, 0, 0.6);
-    border-radius: 0.6vmin;
-    width: 95vmin;
-    height: 71.25vmin;
-    object-fit: contain;
-    image-rendering: pixelated;
-    image-rendering: -moz-crisp-edges;
-    image-rendering: crisp-edges;
+#game3dCanvas,
+#gameCanvas {
+    position: absolute;
+    inset: 0;
+    display: block;
+    width: 100%;
+    height: 100%;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
 }
 
-/* ---------- CRT 掃描線疊加層 ---------- */
+#game3dCanvas {
+    z-index: 0;
+    opacity: 0;
+    transition: opacity 500ms ease;
+}
+
+#gameCanvas {
+    z-index: 2;
+    pointer-events: auto;
+}
+
 #crt-overlay {
     position: absolute;
-    top: 50%;
-    left: 50%;
-    width: 95vmin;
-    height: 71.25vmin;
-    transform: translate(-50%, -50%);
+    inset: 0;
+    z-index: 3;
     pointer-events: none;
-    border-radius: 0.6vmin;
     background:
-        repeating-linear-gradient(to bottom,
-            rgba(0, 0, 0, 0.18) 0px,
-            rgba(0, 0, 0, 0.18) 1px,
-            transparent 1px,
-            transparent 3px),
-        radial-gradient(ellipse at center, transparent 55%, rgba(0, 0, 0, 0.45) 100%);
-    mix-blend-mode: multiply;
-    animation: crtFlicker 7s infinite;
+        repeating-linear-gradient(to bottom, rgba(255, 255, 255, 0.018) 0, rgba(255, 255, 255, 0.018) 1px, transparent 1px, transparent 4px),
+        radial-gradient(ellipse at center, transparent 58%, rgba(0, 0, 0, 0.32) 100%);
+    mix-blend-mode: soft-light;
+    opacity: 0.42;
 }
 
-@keyframes crtFlicker {
+#loading-overlay {
+    position: absolute;
+    inset: 0;
+    z-index: 20;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    background:
+        radial-gradient(circle at 50% 42%, rgba(59, 130, 246, 0.18), transparent 32%),
+        rgba(7, 11, 17, 0.94);
+    text-align: center;
+    transition: opacity 300ms ease, visibility 300ms ease;
+}
 
-    0%,
-    96%,
-    100% {
-        opacity: 0.9;
-    }
+#loading-overlay.hidden {
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+}
 
-    97% {
-        opacity: 0.75;
-    }
+#loading-overlay p {
+    margin: 16px 0 0;
+    font-size: clamp(18px, 2.2vw, 28px);
+    font-weight: 700;
+    letter-spacing: 0.08em;
+}
 
-    98% {
-        opacity: 0.9;
+#loading-overlay span {
+    color: var(--muted);
+    font-size: 14px;
+}
+
+.loading-mark {
+    width: 48px;
+    height: 48px;
+    border: 2px solid rgba(96, 165, 250, 0.22);
+    border-top-color: var(--accent);
+    border-radius: 50%;
+    animation: spin 900ms linear infinite;
+    box-shadow: 0 0 24px rgba(59, 130, 246, 0.28);
+}
+
+@keyframes spin {
+    to {
+        transform: rotate(360deg);
     }
 }
 
 .controls {
-    margin: 1.2vmin 0 1vmin 0;
-    z-index: 10;
+    position: fixed;
+    left: 50%;
+    bottom: max(16px, env(safe-area-inset-bottom));
+    z-index: 1200;
     display: flex;
-    gap: 1.5vmin;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 8px;
+    width: max-content;
+    max-width: calc(100vw - 32px);
+    padding: 8px;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: var(--surface);
+    box-shadow: var(--shadow);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    transform: translateX(-50%);
 }
 
-button {
-    background: linear-gradient(180deg, #2a1e3a 0%, #170f22 100%);
-    color: var(--neon-cyan);
-    border: 0.2vmin solid var(--neon-cyan);
-    padding: 1vmin 3vmin;
-    font-size: 1.7vmin;
-    font-family: 'Orbitron', monospace;
-    font-weight: 600;
-    letter-spacing: 0.15vmin;
-    text-transform: uppercase;
+.controls button {
+    min-width: 96px;
+    min-height: 44px;
+    padding: 8px 16px;
+    border: 1px solid rgba(96, 165, 250, 0.34);
+    border-radius: 8px;
+    background: linear-gradient(180deg, rgba(59, 130, 246, 0.2), rgba(15, 23, 42, 0.72));
+    color: var(--text);
+    font-weight: 650;
+    letter-spacing: 0.02em;
     cursor: pointer;
-    transition: all 0.15s ease;
-    border-radius: 0.4vmin;
-    box-shadow: 0 0 1vmin rgba(5, 217, 232, 0.5), inset 0 0 0.6vmin rgba(5, 217, 232, 0.15);
+    transition: border-color 150ms ease, background 150ms ease, transform 150ms ease, box-shadow 150ms ease;
 }
 
-button:hover {
-    color: #fff;
-    background: linear-gradient(180deg, #3a2a4f 0%, #1f1530 100%);
-    box-shadow: 0 0 2vmin rgba(5, 217, 232, 0.9), inset 0 0 1vmin rgba(5, 217, 232, 0.3);
+.controls button:hover {
+    border-color: rgba(96, 165, 250, 0.72);
+    background: linear-gradient(180deg, rgba(59, 130, 246, 0.32), rgba(15, 23, 42, 0.82));
+    box-shadow: 0 0 20px rgba(59, 130, 246, 0.18);
 }
 
-button:active {
-    transform: translateY(1px) scale(0.97);
+.controls button:active {
+    transform: translateY(1px) scale(0.98);
+}
+
+.controls button:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
 }
 
 #pauseBtn {
-    border-color: var(--neon-orange);
-    color: var(--neon-orange);
-    box-shadow: 0 0 1vmin rgba(255, 158, 0, 0.5), inset 0 0 0.6vmin rgba(255, 158, 0, 0.15);
-}
-
-#pauseBtn:hover {
-    box-shadow: 0 0 2vmin rgba(255, 158, 0, 0.9), inset 0 0 1vmin rgba(255, 158, 0, 0.3);
+    border-color: rgba(251, 191, 36, 0.38);
+    background: linear-gradient(180deg, rgba(251, 191, 36, 0.16), rgba(15, 23, 42, 0.72));
 }
 
 #endBtn {
-    border-color: var(--neon-magenta);
-    color: var(--neon-magenta);
-    box-shadow: 0 0 1vmin rgba(255, 46, 151, 0.5), inset 0 0 0.6vmin rgba(255, 46, 151, 0.15);
+    border-color: rgba(248, 113, 113, 0.38);
+    background: linear-gradient(180deg, rgba(248, 113, 113, 0.14), rgba(15, 23, 42, 0.72));
 }
 
-#endBtn:hover {
-    box-shadow: 0 0 2vmin rgba(255, 46, 151, 0.9), inset 0 0 1vmin rgba(255, 46, 151, 0.3);
+#fullscreenBtn {
+    border-color: rgba(148, 163, 184, 0.32);
+    background: rgba(15, 23, 42, 0.66);
+    color: #cbd5e1;
 }
 
-/* ---------- Mobile Controls ---------- */
 #touch-controls {
-    display: none;
     position: fixed;
-    bottom: 20px;
-    left: 20px;
-    right: 20px;
-    justify-content: space-between;
-    align-items: flex-end;
-    pointer-events: none;
+    right: max(20px, env(safe-area-inset-right));
+    bottom: max(20px, env(safe-area-inset-bottom));
+    left: max(20px, env(safe-area-inset-left));
     z-index: 1000;
-}
-
-@media (max-width: 1024px),
-(pointer: coarse) {
-    #touch-controls {
-        display: flex;
-    }
+    display: none;
+    align-items: flex-end;
+    justify-content: space-between;
+    pointer-events: none;
 }
 
 .dpad-btn,
 .action-btn {
-    pointer-events: auto;
-    background: rgba(10, 1, 24, 0.55);
-    border: 2px solid var(--neon-cyan);
-    color: var(--neon-cyan);
-    border-radius: 50%;
-    width: 60px;
-    height: 60px;
-    font-size: 24px;
     display: flex;
-    justify-content: center;
     align-items: center;
+    justify-content: center;
+    width: 56px;
+    height: 56px;
+    margin: 4px;
+    padding: 0;
+    border: 1px solid rgba(96, 165, 250, 0.56);
+    border-radius: 50%;
+    background: rgba(15, 23, 42, 0.62);
+    color: #bfdbfe;
+    font-size: 22px;
+    line-height: 1;
     user-select: none;
-    touch-action: manipulation;
-    margin: 5px;
-    backdrop-filter: blur(4px);
-    box-shadow: 0 0 12px rgba(5, 217, 232, 0.5);
+    touch-action: none;
+    pointer-events: auto;
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28), inset 0 0 16px rgba(96, 165, 250, 0.08);
 }
 
 .dpad-btn:active,
 .action-btn:active {
-    background: rgba(5, 217, 232, 0.3);
-    box-shadow: 0 0 20px rgba(5, 217, 232, 0.9);
+    background: rgba(59, 130, 246, 0.34);
+    box-shadow: 0 0 24px rgba(59, 130, 246, 0.32);
 }
 
 #dpad {
@@ -282,27 +266,103 @@ button:active {
 
 .dpad-middle {
     display: flex;
-    margin: -10px 0;
-    /* Tighten the cross layout */
+    margin: -8px 0;
 }
 
 #action-buttons {
-    margin-bottom: 60px;
-    /* Align slightly with D-pad center */
-    margin-right: 20px;
+    margin-right: 8px;
+    margin-bottom: 56px;
 }
 
 #btn-shoot {
-    width: 80px;
-    height: 80px;
-    background: rgba(255, 46, 151, 0.2);
-    border-color: var(--neon-magenta);
-    color: var(--neon-magenta);
+    width: 76px;
+    height: 76px;
+    border-color: rgba(248, 113, 113, 0.66);
+    background: rgba(127, 29, 29, 0.3);
+    color: #fecaca;
     font-size: 30px;
-    box-shadow: 0 0 16px rgba(255, 46, 151, 0.6);
+    box-shadow: 0 8px 28px rgba(127, 29, 29, 0.32), inset 0 0 18px rgba(248, 113, 113, 0.12);
 }
 
 #btn-shoot:active {
-    background: rgba(255, 46, 151, 0.45);
-    box-shadow: 0 0 24px rgba(255, 46, 151, 0.9);
+    background: rgba(185, 28, 28, 0.48);
+    box-shadow: 0 0 28px rgba(248, 113, 113, 0.4);
+}
+
+@media (max-width: 1024px), (pointer: coarse) {
+    #touch-controls {
+        display: flex;
+    }
+
+    .controls {
+        top: max(12px, env(safe-area-inset-top));
+        bottom: auto;
+    }
+}
+
+@media (max-width: 600px) {
+    .controls {
+        width: calc(100vw - 24px);
+        max-width: none;
+        gap: 4px;
+        padding: 4px;
+    }
+
+    .controls button {
+        flex: 1 1 calc(50% - 4px);
+        min-width: 0;
+        min-height: 44px;
+        padding: 8px 4px;
+        font-size: 14px;
+    }
+
+    #touch-controls {
+        right: max(12px, env(safe-area-inset-right));
+        bottom: max(12px, env(safe-area-inset-bottom));
+        left: max(12px, env(safe-area-inset-left));
+    }
+
+    .dpad-btn {
+        width: 52px;
+        height: 52px;
+    }
+
+    #btn-shoot {
+        width: 72px;
+        height: 72px;
+    }
+}
+
+@media (max-height: 520px) and (orientation: landscape) {
+    .controls {
+        top: max(8px, env(safe-area-inset-top));
+        bottom: auto;
+        width: auto;
+        max-width: calc(100vw - 16px);
+    }
+
+    .controls button {
+        flex: 0 0 auto;
+        min-width: 88px;
+        min-height: 44px;
+        padding: 8px 12px;
+    }
+
+    #touch-controls {
+        bottom: max(8px, env(safe-area-inset-bottom));
+    }
+
+    #action-buttons {
+        margin-bottom: 32px;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+    }
 }
