@@ -27,3 +27,6 @@ Thumbs.db
 coverage/
 htmlcov/
 .coverage
+
+# Local automation
+.github/workflows/jules.yml
