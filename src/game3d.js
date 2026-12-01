@@ -226,6 +226,14 @@ export class Tank3DRenderer {
                 }
             }
         }
+        this.viewMode = 'arena';
+        this.baseFov = 48;
+        this.firstPersonFov = 75;
+        this.fpEyeHeight = 2.0;
+        this.fpYaw = 0;
+        this.fpNeedsSnap = true;
+        this.fpPosition = new THREE.Vector3();
+        this.fpForward = new THREE.Vector3(0, 0, -1);
         this.tempVector = new THREE.Vector3();
         this.tempColor = new THREE.Color();
         this.tempQuaternion = new THREE.Quaternion();
@@ -637,7 +645,7 @@ export class Tank3DRenderer {
             mesh.rotation.y = targetAngle;
             const blinking = (tank.invincible && Math.floor(tank.invincibilityTimer / 8) % 2 === 0) ||
                 (tank.starInvincible && Math.floor(tank.starInvincibleTimer / 4) % 2 === 0);
-            mesh.visible = !blinking;
+            mesh.visible = !blinking && !(this.viewMode === 'firstPerson' && tank === player);
             const shield = mesh.userData.shield;
             shield.visible = Boolean(tank.armor || tank.starInvincible);
             shield.material.color.set(tank.starInvincible ? 0xfacc15 : 0x60a5fa);
@@ -766,7 +774,20 @@ export class Tank3DRenderer {
         this.hemisphere.groundColor.set(theme.hemiGround);
     }
 
-    updateCamera(state) {
+    setViewMode(mode) {
+        const next = mode === 'firstPerson' ? 'firstPerson' : 'arena';
+        if (next !== this.viewMode) {
+            this.viewMode = next;
+            if (next === 'firstPerson') this.fpNeedsSnap = true;
+        }
+        return this.viewMode;
+    }
+
+    toggleViewMode() {
+        return this.setViewMode(this.viewMode === 'arena' ? 'firstPerson' : 'arena');
+    }
+
+    updateCamera(state, dt) {
         this.cameraShakeOffset.set(0, 0, 0);
         if (state.screenShake && state.screenShake.duration > 0) {
             const strength = state.screenShake.intensity * 0.035;
@@ -776,8 +797,42 @@ export class Tank3DRenderer {
                 (Math.random() - 0.5) * strength
             );
         }
-        this.camera.position.copy(this.cameraBasePosition).add(this.cameraShakeOffset);
-        this.camera.lookAt(this.cameraCenter);
+        const usingFirstPerson = this.viewMode === 'firstPerson' && state.player;
+        if (usingFirstPerson) {
+            this.updateFirstPersonCamera(state.player, dt);
+        } else {
+            this.camera.position.copy(this.cameraBasePosition).add(this.cameraShakeOffset);
+            this.camera.lookAt(this.cameraCenter);
+        }
+        const targetFov = usingFirstPerson ? this.firstPersonFov : this.baseFov;
+        if (Math.abs(this.camera.fov - targetFov) > 0.05) {
+            const t = 1 - Math.exp(-dt / 110);
+            this.camera.fov += (targetFov - this.camera.fov) * t;
+            this.camera.updateProjectionMatrix();
+        }
+    }
+
+    updateFirstPersonCamera(player, dt) {
+        this.toWorld(player.x + player.width / 2, player.y + player.height / 2, this.fpEyeHeight);
+        const targetYaw = DIRECTION_ANGLES[player.direction] || 0;
+        if (this.fpNeedsSnap) {
+            this.fpYaw = targetYaw;
+            this.fpPosition.copy(this.tempVector);
+            this.fpNeedsSnap = false;
+        } else {
+            const t = 1 - Math.exp(-dt / 90);
+            let diff = targetYaw - this.fpYaw;
+            diff = Math.atan2(Math.sin(diff), Math.cos(diff));
+            this.fpYaw += diff * t;
+            this.fpPosition.lerp(this.tempVector, t);
+        }
+        this.fpForward.set(-Math.sin(this.fpYaw), 0, -Math.cos(this.fpYaw));
+        this.camera.position.copy(this.fpPosition).add(this.cameraShakeOffset);
+        this.camera.lookAt(
+            this.fpPosition.x + this.fpForward.x,
+            this.fpEyeHeight,
+            this.fpPosition.z + this.fpForward.z
+        );
     }
 
     fitCameraToArena() {

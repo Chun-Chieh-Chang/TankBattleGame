@@ -16,11 +16,12 @@
     <div id="cabinet">
         <h1>坦克大戰</h1>
         <p class="marquee-sub">TANK BATTLE ARCADE — INSERT COIN TO CONTINUE</p>
-        <p class="controls-hint">操作: 方向鍵 (↑↓←→) 移動, 空白鍵 (Space) 射擊, I鍵 切換AI狀態, Enter鍵 進入下一關/重新開始</p>
+        <p class="controls-hint">操作: 方向鍵 (↑↓←→) 移動, 空白鍵 (Space) 射擊, V鍵 切換第一視角, I鍵 切換AI狀態, Enter鍵 進入下一關/重新開始</p>
         <div id="game-container">
             <canvas id="game3dCanvas" aria-hidden="true"></canvas>
             <canvas id="gameCanvas" aria-label="坦克大戰遊戲畫面"></canvas>
             <div id="crt-overlay" aria-hidden="true"></div>
+            <div id="fp-crosshair" aria-hidden="true"></div>
             <div id="loading-overlay" role="status">
                 <div class="loading-mark"></div>
                 <p>正在啟動 3D 戰場</p>
@@ -32,6 +33,7 @@
             <button id="pauseBtn">暫停遊戲</button>
             <button id="endBtn">結束遊戲</button>
             <button id="fullscreenBtn" aria-label="切換全螢幕">全螢幕</button>
+            <button id="viewBtn" aria-label="切換第一視角">第一視角</button>
         </div>
     </div>
 
@@ -52,7 +54,8 @@
     <script type="importmap">
         {
             "imports": {
-                "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js"
+                "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+                "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
             }
         }
     </script>

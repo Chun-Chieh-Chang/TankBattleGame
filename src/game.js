@@ -5,6 +5,7 @@ window.addEventListener('load', function () {
     const pauseBtn = document.getElementById('pauseBtn');
     const endBtn = document.getElementById('endBtn');
     const fullscreenBtn = document.getElementById('fullscreenBtn');
+    const viewBtn = document.getElementById('viewBtn');
     const loadingOverlay = document.getElementById('loading-overlay');
 
     // --- 遊戲設定 ---
@@ -43,6 +44,13 @@ window.addEventListener('load', function () {
 
     function updateFullscreenButton() {
         if (fullscreenBtn) fullscreenBtn.textContent = document.fullscreenElement ? '退出全螢幕' : '全螢幕';
+    }
+
+    function toggleViewMode() {
+        if (!renderer3d) return;
+        const mode = renderer3d.toggleViewMode();
+        document.body.classList.toggle('fp-view', mode === 'firstPerson');
+        if (viewBtn) viewBtn.textContent = mode === 'firstPerson' ? '鳥瞰視角' : '第一視角';
     }
 
     resizeHudCanvas();
@@ -203,6 +211,11 @@ window.addEventListener('load', function () {
 
                 if (e.code === 'KeyF') {
                     toggleFullscreen();
+                }
+
+                // V鍵切換第一視角/鳥瞰視角
+                if (e.code === 'KeyV') {
+                    toggleViewMode();
                 }
 
                 // I鍵切換AI狀態面板
@@ -3442,6 +3455,10 @@ window.addEventListener('load', function () {
     });
 
     if (fullscreenBtn) fullscreenBtn.addEventListener('click', toggleFullscreen);
+    if (viewBtn) viewBtn.addEventListener('click', function (e) {
+        e.target.blur();
+        toggleViewMode();
+    });
 
     if (window.Tank3DRenderer) {
         try {
