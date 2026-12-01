@@ -162,6 +162,7 @@ window.addEventListener('load', function () {
         try {
             audioContext = new (window.AudioContext || window.webkitAudioContext)();
             audioInitialized = true;
+            initSfxEngine();
             console.log('音效系統已啟動');
 
             // 初始化成功後開始播放背景音樂
@@ -172,16 +173,6 @@ window.addEventListener('load', function () {
         }
     }
 
-    // 音效配置
-    const SOUND_CONFIG = {
-        SHOOT: { frequency: 800, duration: 0.1, type: 'square', volume: 0.3 },
-        EXPLOSION: { frequency: 150, duration: 0.3, type: 'sawtooth', volume: 0.4 },
-        POWERUP_COLLECT: { frequency: 1200, duration: 0.2, type: 'sine', volume: 0.3 },
-        ENEMY_DESTROY: { frequency: 200, duration: 0.4, type: 'square', volume: 0.4 },
-        PLAYER_HIT: { frequency: 100, duration: 0.6, type: 'sawtooth', volume: 0.5 },
-        LEVEL_COMPLETE: { frequency: 600, duration: 0.8, type: 'sine', volume: 0.4 },
-        GAME_OVER: { frequency: 80, duration: 1.0, type: 'square', volume: 0.6 }
-    };
     const POINTS = {
         ENEMY_NORMAL: 100,
         ENEMY_TOUGH: 300,
@@ -2272,35 +2263,177 @@ window.addEventListener('load', function () {
         screenShake.duration = duration;
     }
 
+    // --- 音效引擎：多層合成（雜訊＋低頻砲聲＋壓縮器＋殘響） ---
+    let sfxBus = null;
+    let noiseBuffer = null;
+    let reverbNode = null;
+    let distortionCurve = null;
+
+    function initSfxEngine() {
+        // 壓縮器讓爆炸與砲聲更有衝擊力，且多層疊加時不破音
+        const compressor = audioContext.createDynamicsCompressor();
+        compressor.threshold.value = -16;
+        compressor.knee.value = 20;
+        compressor.ratio.value = 5;
+        compressor.attack.value = 0.002;
+        compressor.release.value = 0.18;
+        compressor.connect(audioContext.destination);
+
+        sfxBus = audioContext.createGain();
+        sfxBus.gain.value = 0.9;
+        sfxBus.connect(compressor);
+
+        // 共用白雜訊，作為爆炸碎裂聲與隆隆聲的素材
+        const length = Math.floor(audioContext.sampleRate * 1.5);
+        noiseBuffer = audioContext.createBuffer(1, length, audioContext.sampleRate);
+        const data = noiseBuffer.getChannelData(0);
+        for (let i = 0; i < length; i++) {
+            data[i] = Math.random() * 2 - 1;
+        }
+
+        // 失真曲線：tanh，給隆隆聲加顆粒感
+        distortionCurve = new Float32Array(256);
+        for (let i = 0; i < 256; i++) {
+            const x = (i * 2) / 256 - 1;
+            distortionCurve[i] = Math.tanh(3 * x);
+        }
+
+        // 以衰減雜訊當脈衝反應，做出殘響空間感
+        const irLength = Math.floor(audioContext.sampleRate * 0.7);
+        const impulse = audioContext.createBuffer(2, irLength, audioContext.sampleRate);
+        for (let ch = 0; ch < 2; ch++) {
+            const irData = impulse.getChannelData(ch);
+            for (let i = 0; i < irLength; i++) {
+                irData[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / irLength, 2.5);
+            }
+        }
+        reverbNode = audioContext.createConvolver();
+        reverbNode.buffer = impulse;
+        const reverbGain = audioContext.createGain();
+        reverbGain.gain.value = 0.35;
+        reverbNode.connect(reverbGain);
+        reverbGain.connect(sfxBus);
+    }
+
+    function vary(value, percent) {
+        return value * (1 + (Math.random() * 2 - 1) * percent);
+    }
+
+    // 低頻砲聲／重擊：振盪器頻率快速下滑
+    function playThump({ frequency, endFrequency, duration, volume, delay = 0, attack = 0.004, type = 'sine' }) {
+        const start = audioContext.currentTime + delay;
+        const osc = audioContext.createOscillator();
+        const gain = audioContext.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(frequency, start);
+        osc.frequency.exponentialRampToValueAtTime(Math.max(endFrequency, 1), start + duration);
+        gain.gain.setValueAtTime(0.0001, start);
+        gain.gain.linearRampToValueAtTime(volume, start + attack);
+        gain.gain.exponentialRampToValueAtTime(0.001, start + duration);
+        osc.connect(gain);
+        gain.connect(sfxBus);
+        osc.start(start);
+        osc.stop(start + duration + 0.05);
+    }
+
+    // 雜訊層：濾波掃頻做出碎裂聲與隆隆聲
+    function playNoiseLayer({ duration, filterType = 'lowpass', fromFreq, toFreq, volume, distortion = 0, delay = 0, reverb = 0, attack = 0.004 }) {
+        const start = audioContext.currentTime + delay;
+        const source = audioContext.createBufferSource();
+        source.buffer = noiseBuffer;
+        source.loop = true;
+
+        let head = source;
+        if (distortion > 0) {
+            const shaper = audioContext.createWaveShaper();
+            shaper.curve = distortionCurve;
+            source.connect(shaper);
+            head = shaper;
+        }
+
+        const filter = audioContext.createBiquadFilter();
+        filter.type = filterType;
+        filter.frequency.setValueAtTime(fromFreq, start);
+        filter.frequency.exponentialRampToValueAtTime(Math.max(toFreq, 1), start + duration);
+
+        const gain = audioContext.createGain();
+        gain.gain.setValueAtTime(0.0001, start);
+        gain.gain.linearRampToValueAtTime(volume, start + attack);
+        gain.gain.exponentialRampToValueAtTime(0.001, start + duration);
+
+        head.connect(filter);
+        filter.connect(gain);
+        gain.connect(sfxBus);
+        if (reverb > 0) {
+            const wet = audioContext.createGain();
+            wet.gain.value = reverb;
+            gain.connect(wet);
+            wet.connect(reverbNode);
+        }
+        source.start(start, Math.random());
+        source.stop(start + duration + 0.05);
+    }
+
+    // 金屬撞擊：非調和泛音疊加
+    function playMetallic({ frequencies, duration, volume, delay = 0 }) {
+        const start = audioContext.currentTime + delay;
+        frequencies.forEach((freq, i) => {
+            const osc = audioContext.createOscillator();
+            const gain = audioContext.createGain();
+            osc.type = i % 2 === 0 ? 'triangle' : 'square';
+            osc.frequency.setValueAtTime(vary(freq, 0.04), start);
+            gain.gain.setValueAtTime(volume / (i + 1), start);
+            gain.gain.exponentialRampToValueAtTime(0.001, start + duration);
+            osc.connect(gain);
+            gain.connect(sfxBus);
+            osc.start(start);
+            osc.stop(start + duration + 0.05);
+        });
+    }
+
     function playSound(soundType) {
-        if (!audioInitialized || !audioContext) return;
+        if (!audioInitialized || !audioContext || !sfxBus) return;
 
         try {
-            const config = SOUND_CONFIG[soundType];
-            if (!config) return;
-
-            const oscillator = audioContext.createOscillator();
-            const gainNode = audioContext.createGain();
-
-            oscillator.connect(gainNode);
-            gainNode.connect(audioContext.destination);
-
-            oscillator.type = config.type;
-            oscillator.frequency.setValueAtTime(config.frequency, audioContext.currentTime);
-
-            // 爆炸音效的頻率下降效果
-            if (soundType === 'EXPLOSION' || soundType === 'ENEMY_DESTROY' || soundType === 'PLAYER_HIT') {
-                oscillator.frequency.exponentialRampToValueAtTime(
-                    config.frequency * 0.1,
-                    audioContext.currentTime + config.duration
-                );
+            switch (soundType) {
+                case 'SHOOT': // 砲擊：砲口爆風＋兩層低頻砲聲
+                    playNoiseLayer({ duration: 0.12, filterType: 'lowpass', fromFreq: vary(5200, 0.15), toFreq: 320, volume: 0.55 });
+                    playThump({ frequency: vary(170, 0.1), endFrequency: 42, duration: 0.18, volume: 0.85 });
+                    playThump({ frequency: vary(110, 0.12), endFrequency: 30, duration: 0.15, volume: 0.4, delay: 0.006 });
+                    break;
+                case 'EXPLOSION': // 爆炸：碎裂聲＋失真隆隆聲＋超低頻＋殘響
+                    playNoiseLayer({ duration: 0.09, filterType: 'bandpass', fromFreq: 1200, toFreq: 2600, volume: 0.5, reverb: 0.3 });
+                    playNoiseLayer({ duration: 0.85, filterType: 'lowpass', fromFreq: vary(2600, 0.15), toFreq: 60, volume: 0.85, distortion: 3, reverb: 0.5 });
+                    playThump({ frequency: vary(90, 0.15), endFrequency: 22, duration: 0.7, volume: 1.0 });
+                    playNoiseLayer({ duration: 0.3, filterType: 'lowpass', fromFreq: 400, toFreq: 50, volume: 0.4, delay: 0.08, reverb: 0.4 });
+                    break;
+                case 'ENEMY_DESTROY':
+                    playNoiseLayer({ duration: 0.07, filterType: 'bandpass', fromFreq: 1600, toFreq: 3200, volume: 0.45, reverb: 0.25 });
+                    playNoiseLayer({ duration: 0.6, filterType: 'lowpass', fromFreq: vary(3200, 0.15), toFreq: 90, volume: 0.75, distortion: 3, reverb: 0.45 });
+                    playThump({ frequency: vary(120, 0.15), endFrequency: 30, duration: 0.5, volume: 0.9 });
+                    break;
+                case 'PLAYER_HIT': // 金屬撞擊：金屬泛音＋雜訊＋低頻
+                    playMetallic({ frequencies: [523, 787, 1180], duration: 0.22, volume: 0.5 });
+                    playNoiseLayer({ duration: 0.08, filterType: 'highpass', fromFreq: 1800, toFreq: 3600, volume: 0.4 });
+                    playThump({ frequency: 100, endFrequency: 38, duration: 0.3, volume: 0.7 });
+                    break;
+                case 'POWERUP_COLLECT': // 道具：明亮雙音＋閃爍高頻
+                    playThump({ frequency: 880, endFrequency: 880, duration: 0.12, volume: 0.35 });
+                    playThump({ frequency: 1320, endFrequency: 1320, duration: 0.15, volume: 0.3, delay: 0.07 });
+                    playMetallic({ frequencies: [1760, 2640], duration: 0.18, volume: 0.12, delay: 0.07 });
+                    break;
+                case 'LEVEL_COMPLETE': // 過關：上行琶音＋高頻火花
+                    [523, 659, 784, 1046].forEach((freq, i) => {
+                        playThump({ frequency: freq, endFrequency: freq, duration: 0.18, volume: 0.3, delay: i * 0.12 });
+                    });
+                    playMetallic({ frequencies: [2092], duration: 0.3, volume: 0.1, delay: 0.48 });
+                    break;
+                case 'GAME_OVER': // 失敗：下滑鋸齒波＋隆隆尾音
+                    playNoiseLayer({ duration: 1.3, filterType: 'lowpass', fromFreq: 900, toFreq: 70, volume: 0.5, distortion: 2, reverb: 0.4 });
+                    playThump({ frequency: 70, endFrequency: 24, duration: 1.0, volume: 0.8 });
+                    playThump({ frequency: 220, endFrequency: 40, duration: 1.2, volume: 0.35, type: 'sawtooth', attack: 0.01 });
+                    break;
             }
-
-            gainNode.gain.setValueAtTime(config.volume, audioContext.currentTime);
-            gainNode.gain.exponentialRampToValueAtTime(0.001, audioContext.currentTime + config.duration);
-
-            oscillator.start(audioContext.currentTime);
-            oscillator.stop(audioContext.currentTime + config.duration);
         } catch (e) {
             console.log('播放音效失敗:', e);
         }
