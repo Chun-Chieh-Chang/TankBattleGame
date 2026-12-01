@@ -1,5 +1,6 @@
 window.addEventListener('load', function () {
     const canvas = document.getElementById('gameCanvas');
+    const gameContainer = document.getElementById('game-container');
     const ctx = canvas.getContext('2d');
     const startBtn = document.getElementById('startBtn');
     const pauseBtn = document.getElementById('pauseBtn');
@@ -3524,7 +3525,7 @@ window.addEventListener('load', function () {
     }
 
     // 初始化音效系統（第一次使用者互動時）
-    canvas.addEventListener('click', function () {
+    gameContainer.addEventListener('click', function () {
         try {
             if (!audioInitialized) {
                 initAudio(); // 初始化音效
