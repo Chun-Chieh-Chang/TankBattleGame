@@ -1,7 +1,6 @@
 import * as THREE from 'three';
 
 const WORLD_TILE = 4;
-const WORLD_UP = new THREE.Vector3(0, 1, 0);
 const DIRECTION_ANGLES = { up: 0, down: Math.PI, left: Math.PI / 2, right: -Math.PI / 2 };
 
 function seededRandom(seed) {
@@ -215,10 +214,18 @@ export class Tank3DRenderer {
         this.powerUpMeshes = new Map();
         this.explosionMeshes = new Map();
         this.lastBushKey = '';
-        this.cameraTarget = new THREE.Vector3();
-        this.cameraFocus = new THREE.Vector3();
-        this.cameraOffset = new THREE.Vector3();
-        this.desiredCamera = new THREE.Vector3();
+        this.cameraCenter = new THREE.Vector3();
+        this.cameraDirection = new THREE.Vector3(0, 0.86, 0.51).normalize();
+        this.cameraBasePosition = new THREE.Vector3();
+        this.cameraShakeOffset = new THREE.Vector3();
+        this.cameraCorners = [];
+        for (const x of [-this.worldWidth / 2 - 5, this.worldWidth / 2 + 5]) {
+            for (const y of [0, 5]) {
+                for (const z of [-this.worldDepth / 2 - 5, this.worldDepth / 2 + 5]) {
+                    this.cameraCorners.push(new THREE.Vector3(x, y, z));
+                }
+            }
+        }
         this.tempVector = new THREE.Vector3();
         this.tempColor = new THREE.Color();
         this.tempQuaternion = new THREE.Quaternion();
@@ -236,9 +243,9 @@ export class Tank3DRenderer {
         this.scene = new THREE.Scene();
         this.scene.background = new THREE.Color(0x101a26);
         this.scene.fog = new THREE.FogExp2(0x18222b, 0.0085);
-        this.camera = new THREE.PerspectiveCamera(48, 16 / 9, 0.1, 220);
-        this.camera.position.set(18, 27, 23);
-        this.camera.lookAt(0, 0, 0);
+        this.camera = new THREE.PerspectiveCamera(48, 16 / 9, 0.1, 800);
+        this.camera.position.set(0, 70, 42);
+        this.camera.lookAt(this.cameraCenter);
 
         this.glowTexture = createGlowTexture();
         this.camoTexture = createCamoTexture();
@@ -624,10 +631,9 @@ export class Tank3DRenderer {
                 this.tankMeshes.set(tank, mesh);
             }
             this.toWorld(tank.x + tank.width / 2, tank.y + tank.height / 2, 0);
-            mesh.position.lerp(this.tempVector, 1 - Math.exp(-dt / 42));
+            mesh.position.copy(this.tempVector);
             const targetAngle = DIRECTION_ANGLES[tank.direction] || 0;
-            const difference = Math.atan2(Math.sin(targetAngle - mesh.rotation.y), Math.cos(targetAngle - mesh.rotation.y));
-            mesh.rotation.y += difference * (1 - Math.exp(-dt / 68));
+            mesh.rotation.y = targetAngle;
             const blinking = (tank.invincible && Math.floor(tank.invincibilityTimer / 8) % 2 === 0) ||
                 (tank.starInvincible && Math.floor(tank.starInvincibleTimer / 4) % 2 === 0);
             mesh.visible = !blinking;
@@ -759,29 +765,43 @@ export class Tank3DRenderer {
         this.hemisphere.groundColor.set(theme.hemiGround);
     }
 
-    updateCamera(state, dt) {
-        const hasPlayer = Boolean(state.player);
-        if (hasPlayer) {
-            this.toWorld(state.player.x + state.player.width / 2, state.player.y + state.player.height / 2, 0);
-            this.cameraFocus.copy(this.tempVector);
-        } else {
-            this.cameraFocus.set(0, 0, 0);
-        }
-        const follow = hasPlayer && state.gameState !== 'MENU' ? 1 : 0.35;
-        this.cameraTarget.lerp(this.cameraFocus, 1 - Math.exp(-dt / (hasPlayer ? 150 : 700)));
-        const menuOrbit = state.gameState === 'MENU' ? Math.sin(this.elapsed * 0.00018) * 0.16 : 0;
-        const distanceScale = state.gameState === 'MENU' ? 1.32 : 1;
-        this.cameraOffset.set(17 * distanceScale, 25 * distanceScale, 21 * distanceScale);
-        this.cameraOffset.applyAxisAngle(WORLD_UP, menuOrbit);
-        this.desiredCamera.copy(this.cameraTarget).add(this.cameraOffset);
-        this.camera.position.lerp(this.desiredCamera, 1 - Math.exp(-dt / 210));
+    updateCamera(state) {
+        this.cameraShakeOffset.set(0, 0, 0);
         if (state.screenShake && state.screenShake.duration > 0) {
             const strength = state.screenShake.intensity * 0.035;
-            this.camera.position.x += (Math.random() - 0.5) * strength;
-            this.camera.position.y += (Math.random() - 0.5) * strength;
-            this.camera.position.z += (Math.random() - 0.5) * strength;
+            this.cameraShakeOffset.set(
+                (Math.random() - 0.5) * strength,
+                (Math.random() - 0.5) * strength,
+                (Math.random() - 0.5) * strength
+            );
         }
-        this.camera.lookAt(this.cameraTarget.x, this.cameraTarget.y + follow, this.cameraTarget.z);
+        this.camera.position.copy(this.cameraBasePosition).add(this.cameraShakeOffset);
+        this.camera.lookAt(this.cameraCenter);
+    }
+
+    fitCameraToArena() {
+        let nearDistance = 20;
+        let farDistance = 800;
+        for (let i = 0; i < 16; i++) {
+            const distance = (nearDistance + farDistance) / 2;
+            this.camera.position.copy(this.cameraCenter).addScaledVector(this.cameraDirection, distance);
+            this.camera.lookAt(this.cameraCenter);
+            this.camera.updateMatrixWorld();
+            let fits = true;
+            for (const corner of this.cameraCorners) {
+                this.tempVector.copy(corner).project(this.camera);
+                if (Math.abs(this.tempVector.x) > 0.95 || Math.abs(this.tempVector.y) > 0.9) {
+                    fits = false;
+                    break;
+                }
+            }
+            if (fits) farDistance = distance;
+            else nearDistance = distance;
+        }
+        this.cameraBasePosition.copy(this.cameraCenter).addScaledVector(this.cameraDirection, farDistance);
+        this.camera.position.copy(this.cameraBasePosition);
+        this.camera.lookAt(this.cameraCenter);
+        this.scene.fog.density = 0.45 / farDistance;
     }
 
     adaptQuality(dt) {
@@ -807,6 +827,7 @@ export class Tank3DRenderer {
         this.renderer.setSize(rect.width, rect.height, false);
         this.camera.aspect = rect.width / rect.height;
         this.camera.updateProjectionMatrix();
+        this.fitCameraToArena();
     }
 
     render(state, dt) {
