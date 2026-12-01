@@ -1,5 +1,28 @@
 # DEV_LOG - TankBattleGame
 
+## 2026-12-01: 3D 擬真強化與效能回補
+
+### 問題根因
+
+- 畫面擬真度缺口：材質沒有環境反射（金屬面近乎死黑）、貼圖只有 bumpMap 缺真法線凹凸、沒有後處理（曳光／爆炸／道具不發光）、背景為純色天空、地面與戰車沒有任何動態痕跡。
+- 效能基線：Intel UHD 730（內顯）上舊版 3D 原本就只有約 21.6–28 fps。首版強化後一度跌到 9.7 fps，熱點有二：5 顆常駐點光源（intensity 0 也會進所有材質的著色器燈光迴圈）、履帶痕 CanvasTexture 每 32 ms 全張重上傳＋每次上傳觸發 mipmap 重生。
+
+### 執行的變更
+
+- `index.html` importmap 新增 `three/addons/`（EffectComposer／UnrealBloomPass／OutputPass）。
+- 環境反射：程序化天空穹頂（主題漸層＋雲帶）＋ PMREM 烘焙環境（含 HDR 太陽球與地面色），`scene.environmentIntensity = 0.7`，關卡切換時重烘焙。
+- 材質升級：地面 1024 色彩＋512 高度圖 Sobel 產生法線貼圖；磚牆與鋼板由高度圖產生法線（磚縫凹凸）、鋼板另附粗糙度貼圖；車體迷彩改 `MeshPhysicalMaterial`（clearcoat 0.18）＋法線貼圖；鋼牆調為 metalness 0.55＋roughnessMap＋envMapIntensity 1.5。
+- 後處理：RenderPass＋UnrealBloomPass（0.45/0.55/0.82）＋OutputPass；bloom 內部解析度減半（模糊效果無損）；`adaptQuality` 幀時持續 >20.5 ms 時自動關閉 bloom、回穩後自動重開，比降解析度先反應。
+- 光照：移除 fill light（由環境光補），砲口／爆炸點光源池閒置時 `visible = false` 使其不進著色器；陰影維持 2048 PCFSoft、每 2 幀更新。
+- 動態細節：履帶痕、揚塵、爆炸焦痕即時烙印地面（512×384、`generateMipmaps = false`、淡出改 250 ms 一次、僅變更時上傳貼圖）；開火時砲口火光 sprite＋點光源＋砲管後座回彈；輪軸與六角輪轂依位移轉動、履帶法線紋理滾動；天線慣性搖擺；爆炸瞬間橙色點光源。
+
+### 驗證結果
+
+- playwright headful Chrome、1366×850、dpr 1、Intel UHD 730：console 0 錯誤；兩輪 A/B 平均 新版 24.0 fps vs 舊版 27.9 fps（比值約 0.87）。
+- 分離測（同一環境依序關閉功能）：履帶痕貼圖更新為最大熱點（關閉時 13.2→29.3 fps）；bloom 約 2–2.5 fps；環境反射與陰影在雜訊內不可辨識。
+- 機器背景負載會使絕對值大幅浮動（同機同碼曾同時跌至 3–4 fps），但新舊比值穩定 ≈0.87。
+- 最終截圖（鳥瞰＋第一視角）確認磚縫凹凸、履帶痕、天空漸層與鋼材反射正常；舊版 3D 在本機本就僅 21.6–28 fps，天花板受內顯限制。
+
 ## 2026-12-01: 音效引擎重製（多層合成）
 
 ### 問題根因
