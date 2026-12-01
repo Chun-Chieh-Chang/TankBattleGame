@@ -346,6 +346,7 @@ window.addEventListener('load', function () {
     class Tank {
         constructor(x, y, color, direction = 'up') {
             this.x = x; this.y = y; this.width = TANK_SIZE; this.height = TANK_SIZE;
+            this.collisionSize = TILE_SIZE * 0.8;
             this.color = color; this.speed = TANK_SPEED; this.direction = direction;
             this.shootCooldown = 0;
             // 平滑移動系統
@@ -385,8 +386,13 @@ window.addEventListener('load', function () {
             }
         }
 
+        getHitbox(x = this.x, y = this.y) {
+            const offset = (this.width - this.collisionSize) / 2;
+            return { x: x + offset, y: y + offset, width: this.collisionSize, height: this.collisionSize };
+        }
+
         getCollider() {
-            const rect = { x: this.x, y: this.y, width: this.width, height: this.height };
+            const rect = this.getHitbox();
 
             // Check Base + Walls：改用 collisionGrid 做 O(1) 網格查詢（通常只需檢查 1~4 格），
             // 取代原本每次移動都要掃描整個 walls 陣列的 O(walls) 做法。
@@ -405,10 +411,10 @@ window.addEventListener('load', function () {
 
             // Check Tanks：戰車數量通常很少（<10），直接掃描即可，
             // 改用手動迴圈取代 [player, ...enemies].filter(...)，避免每次呼叫都產生新陣列造成 GC 壓力
-            if (player && player !== this && checkCollision(rect, player)) return player;
+            if (player && player !== this && checkCollision(rect, player.getHitbox())) return player;
             for (let i = 0; i < enemies.length; i++) {
                 const tank = enemies[i];
-                if (tank !== this && checkCollision(rect, tank)) return tank;
+                if (tank !== this && checkCollision(rect, tank.getHitbox())) return tank;
             }
 
             return null;
@@ -416,6 +422,7 @@ window.addEventListener('load', function () {
 
         move(dx, dy) {
             const padding = 0.01; // Small buffer
+            const hitboxOffset = (this.width - this.collisionSize) / 2;
             let moved = false;
 
             // --- X Axis ---
@@ -426,8 +433,8 @@ window.addEventListener('load', function () {
 
                 const collider = this.getCollider();
                 if (collider) {
-                    if (dx > 0) this.x = collider.x - this.width - padding;
-                    else if (dx < 0) this.x = collider.x + collider.width + padding;
+                    if (dx > 0) this.x = collider.x - this.collisionSize - hitboxOffset - padding;
+                    else if (dx < 0) this.x = collider.x + collider.width - hitboxOffset + padding;
                 } else {
                     moved = true;
                 }
@@ -441,8 +448,8 @@ window.addEventListener('load', function () {
 
                 const collider = this.getCollider();
                 if (collider) {
-                    if (dy > 0) this.y = collider.y - this.height - padding;
-                    else if (dy < 0) this.y = collider.y + collider.height + padding;
+                    if (dy > 0) this.y = collider.y - this.collisionSize - hitboxOffset - padding;
+                    else if (dy < 0) this.y = collider.y + collider.height - hitboxOffset + padding;
                 } else {
                     moved = true;
                 }
@@ -460,7 +467,7 @@ window.addEventListener('load', function () {
 
         // 檢查坦克是否被嵌入障礙物中
         isEmbedded() {
-            const currentHitbox = { x: this.x, y: this.y, width: this.width, height: this.height };
+            const currentHitbox = this.getHitbox();
 
             // 檢查是否與牆壁重疊
             for (const wall of walls) {
@@ -504,7 +511,7 @@ window.addEventListener('load', function () {
                     if (testX >= 0 && testX + this.width <= GAME_WIDTH &&
                         testY >= 0 && testY + this.height <= GAME_HEIGHT) {
 
-                        const testHitbox = { x: testX, y: testY, width: this.width, height: this.height };
+                        const testHitbox = this.getHitbox(testX, testY);
                         let hasCollision = false;
 
                         // 檢查所有碰撞
@@ -522,7 +529,7 @@ window.addEventListener('load', function () {
                         if (!hasCollision) {
                             const otherTanks = [player, ...enemies].filter(t => t !== this && t);
                             for (const tank of otherTanks) {
-                                if (checkCollision(testHitbox, tank)) {
+                                if (checkCollision(testHitbox, tank.getHitbox())) {
                                     hasCollision = true;
                                     break;
                                 }
@@ -552,7 +559,7 @@ window.addEventListener('load', function () {
             ];
 
             for (const pos of safePositions) {
-                const testHitbox = { x: pos.x, y: pos.y, width: this.width, height: this.height };
+                const testHitbox = this.getHitbox(pos.x, pos.y);
                 let hasCollision = false;
 
                 for (const wall of walls) {
@@ -569,7 +576,7 @@ window.addEventListener('load', function () {
                 if (!hasCollision) {
                     const otherTanks = [player, ...enemies].filter(t => t !== this && t);
                     for (const tank of otherTanks) {
-                        if (checkCollision(testHitbox, tank)) {
+                        if (checkCollision(testHitbox, tank.getHitbox())) {
                             hasCollision = true;
                             break;
                         }
@@ -1599,10 +1606,16 @@ window.addEventListener('load', function () {
 
             // 標記基地
             if (base && !base.destroyed) {
-                const r = Math.round(base.y / TILE_SIZE);
-                const c = Math.round(base.x / TILE_SIZE);
-                if (r >= 0 && r < MAP_HEIGHT_TILES && c >= 0 && c < MAP_WIDTH_TILES) {
-                    collisionGrid[r][c] = base;
+                const startRow = Math.floor(base.y / TILE_SIZE);
+                const endRow = Math.floor((base.y + base.height - 1) / TILE_SIZE);
+                const startCol = Math.floor(base.x / TILE_SIZE);
+                const endCol = Math.floor((base.x + base.width - 1) / TILE_SIZE);
+                for (let r = startRow; r <= endRow; r++) {
+                    for (let c = startCol; c <= endCol; c++) {
+                        if (r >= 0 && r < MAP_HEIGHT_TILES && c >= 0 && c < MAP_WIDTH_TILES) {
+                            collisionGrid[r][c] = base;
+                        }
+                    }
                 }
             }
         }
@@ -1686,13 +1699,12 @@ window.addEventListener('load', function () {
 
         // 檢查位置是否被阻擋
         isPositionBlocked(x, y) {
-            // 邊界檢查
-            if (x < 0 || y < 0 || x + this.width > GAME_WIDTH || y + this.height > GAME_HEIGHT) {
+            const hitbox = this.getHitbox(x, y);
+            if (hitbox.x < 0 || hitbox.y < 0 || hitbox.x + hitbox.width > GAME_WIDTH || hitbox.y + hitbox.height > GAME_HEIGHT) {
                 return true;
             }
 
-            // 創建測試hitbox
-            const testHitbox = { x: x, y: y, width: this.width, height: this.height };
+            const testHitbox = hitbox;
 
             // 檢查牆壁碰撞
             for (const wall of walls) {
@@ -1709,7 +1721,7 @@ window.addEventListener('load', function () {
             // 檢查其他坦克碰撞
             const otherTanks = [player, ...enemies].filter(t => t !== this && t);
             for (const tank of otherTanks) {
-                if (checkCollision(testHitbox, tank)) {
+                if (checkCollision(testHitbox, tank.getHitbox())) {
                     return true;
                 }
             }
@@ -1965,9 +1977,9 @@ window.addEventListener('load', function () {
     }
 
     class Base {
-        constructor(x, y) { this.x = x; this.y = y; this.width = TILE_SIZE; this.height = TILE_SIZE; this.destroyed = false; }
+        constructor(x, y) { this.x = x; this.y = y; this.width = TILE_SIZE * 2; this.height = TILE_SIZE; this.destroyed = false; }
         draw(ctx) {
-            const w = this.width, h = this.height, x = this.x, y = this.y;
+            const w = TILE_SIZE, h = this.height, x = this.x + (this.width - TILE_SIZE) / 2, y = this.y;
             ctx.save();
             if (!this.destroyed) {
                 ctx.shadowColor = COLORS.BASE.glow;
@@ -2696,9 +2708,10 @@ window.addEventListener('load', function () {
             const newEnemy = new Enemy(clampedX, clampedY, enemyType);
 
             let hasCollision = false;
+            const newEnemyHitbox = newEnemy.getHitbox();
             const allObstacles = [player, ...enemies, ...walls, base];
             for (const obstacle of allObstacles) {
-                if (obstacle && checkCollision(newEnemy, obstacle)) {
+                if (obstacle && checkCollision(newEnemyHitbox, obstacle instanceof Tank ? obstacle.getHitbox() : obstacle)) {
                     hasCollision = true;
                     collisionFailures++;
                     break;
@@ -2793,7 +2806,7 @@ window.addEventListener('load', function () {
 
                 if (hitBase && !hitBase.destroyed && checkCollision(bullet, hitBase)) {
                     hitBase.destroyed = true; gameState = 'GAME_OVER';
-                    createExplosion(hitBase.x + TILE_SIZE / 2, hitBase.y + TILE_SIZE / 2, TILE_SIZE * 2, 'tank');
+                    createExplosion(hitBase.x + hitBase.width / 2, hitBase.y + hitBase.height / 2, TILE_SIZE * 2, 'tank');
                     bulletRemoved = true;
                     stopBackgroundMusic();
                     playSound('GAME_OVER');
@@ -2821,7 +2834,7 @@ window.addEventListener('load', function () {
                         for (const enemy of hitEnemies) {
                             if (bullet.type === 'piercing' && bullet.hitList.includes(enemy)) continue;
 
-                            if (checkCollision(bullet, enemy)) {
+                            if (checkCollision(bullet, enemy.getHitbox())) {
                                 createExplosion(enemy.x + TANK_SIZE / 2, enemy.y + TANK_SIZE / 2, TANK_SIZE, 'tank');
                                 enemy.takeDamage(bullet.damage);
 
@@ -2848,7 +2861,7 @@ window.addEventListener('load', function () {
                             }
                         }
                     } else if (!bulletRemoved && bullet.owner instanceof Enemy) {
-                        if (hitPlayer && checkCollision(bullet, hitPlayer) && !player.invincible && !player.starInvincible) {
+                        if (hitPlayer && checkCollision(bullet, hitPlayer.getHitbox()) && !player.invincible && !player.starInvincible) {
                             if (player.armor) {
                                 player.armor = false;
                                 player.armorTimer = 0;
