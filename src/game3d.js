@@ -400,8 +400,9 @@ export class Tank3DRenderer {
 
     createBase() {
         this.baseGroup = new THREE.Group();
-        const platform = new THREE.Mesh(new THREE.CylinderGeometry(2.25, 2.5, 0.45, 8), this.materials.concrete);
+        const platform = new THREE.Mesh(new THREE.CylinderGeometry(1.8, 2.0, 0.45, 8), this.materials.concrete);
         platform.position.y = 0.22;
+        platform.scale.x = 1.4;
         platform.castShadow = true;
         platform.receiveShadow = true;
         this.baseGroup.add(platform);
