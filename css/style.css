@@ -49,12 +49,6 @@ button {
     background: var(--void);
 }
 
-h1,
-.marquee-sub,
-.controls-hint {
-    display: none;
-}
-
 #game-container {
     position: absolute;
     inset: 0;

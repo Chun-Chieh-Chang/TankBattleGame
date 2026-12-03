@@ -1,5 +1,24 @@
 # DEV_LOG - TankBattleGame
 
+## 2026-12-03: 專案全面盤點與 MECE 死碼／過時檔案清理
+
+### 盤點結果與執行的清理
+
+- **移除過時與空置檔案**：
+  - 刪除 `benchmark.js`（438 行舊版離線複製貼上基準腳本，專案與 CI 皆無引用）。
+  - 刪除 `handoff.md`（2026-12-01 過時交接筆記，內容已由 `DEV_LOG.md` 取代，且先前會隨靜態站一併部署至 GitHub Pages）。
+  - 刪除空目錄 `assets/`（含 `assets/.gitkeep`，專案所有 3D 貼圖與音效皆為程序化生成）。
+- **移除無效／死碼**：
+  - `src/optimization_classes.js`：移除全專案零引用的 `CacheManager`、`PerformanceMonitor` 類別與 `releaseAll` / `activeCount` / `poolCount` / `queryRect` 未使用方法，僅保留實際使用的 `ObjectPool` 與 `SpatialGrid`（205 行精簡至 87 行）。
+  - `index.html`、`css/style.css`：移除永久 `display: none` 且無 JS 引用的舊街機標題與操作提示元素（`h1`、`.marquee-sub`、`.controls-hint`）。
+- **文件同步**：更新 `README.md` 反映現行 3D 架構、虛擬搖桿、可收合選單與四向履帶操作方式。
+- **保留確認**：`.github/workflows/jules.yml` 為 `.gitignore` 明確忽略的本機自動化檔，未異動；`src/game.js` 與 `src/game3d.js` 經腳本掃描確認無孤立死函式。
+
+### 驗證結果
+
+- `node --check` 檢查 `src/game.js`、`src/game3d.js`、`src/levels.js`、`src/optimization_classes.js` 全數通過。
+- `git diff --check` 無格式異常。
+
 ## 2026-12-03: 第一性原理重構 — 純四向履帶行駛與順向預轉向對齊（根治牆角卡死與斜角漂移矛盾）
 
 ### 問題根因（第一性原理 RCA）
