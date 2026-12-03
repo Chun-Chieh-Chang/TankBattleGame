@@ -1,5 +1,37 @@
 # DEV_LOG - TankBattleGame
 
+## 2026-12-03: 手機版介面空間最佳化、虛擬搖桿與牆角滑移輔助
+
+### 問題根因
+
+- **手機版視窗空間不足**：`.controls` 五顆按鈕常駐於頂部並換行佔據約 116px+ 高度，搭配 `drawCompactUI` 兩個 72px 面板下移至 `top: 76~124px`，在橫向手機視口中遮擋超過三分之一戰場並與方向鍵重疊；3D 鏡頭邊界留白（`±5`、`y > 0.9`）也壓縮了戰場可視比例。
+- **觸控方向鍵操作困難**：原本 `#dpad` 為四顆分離圓鈕且無多點觸控 `identifier` 追蹤，拇指滑移易脫離熱區、難以快速切換方向。
+- **坦克仍卡在障礙牆角**：`Tank.move()` 僅做單軸撞牆貼齊，缺乏「轉角輔助滑移（Corner Assist）」。單格通道（48px）內坦克碰撞寬度為 38.4px（兩側淨空僅 4.8px），只要偏離通道中心超過 5px 嘗試轉入通道就會直接撞角停死；此外戰車對戰車碰撞解析誤用視覺外框而非 `getHitbox()`。
+
+### 執行的變更
+
+- **可收合選單與精簡頂部狀態條**（`index.html`、`css/style.css`、`src/game.js`）：
+  - 行動端（`<=1024px` 或 `pointer: coarse`）預設隱藏 `.controls`，改於右上角提供 44×44px 漢堡選單鈕（`#menuToggleBtn`）與毛玻璃彈窗＋背景遮罩（`#menuBackdrop`），開啟時自動暫停、關閉或點選動作後自動恢復並收合；`MENU` 狀態直接點擊畫面即可開局。
+  - `drawCompactUI` 改為頂部單行 38px 半透明狀態條（預留右上選單鈕空間），完全消除與戰場及底部控制項的重疊。
+  - `src/game3d.js` 收緊 `cameraCorners` 外緣留白（`±5` → `±2.5`）與 `fitCameraToArena` 投影範圍（`0.95/0.90` → `0.96/0.94`），放大行動端 3D 戰場占比。
+- **多點觸控虛擬搖桿**（`index.html`、`css/style.css`、`src/game.js`）：
+  - 移除 `#dpad`，實作 `#joystick-zone` / `#joystick-base` / `#joystick-knob` 類比虛擬搖桿（14% 死區、平滑加速曲線、獨立 `touch.identifier` 追蹤），可與右下角射擊鍵（`#btn-shoot`）同時多點觸控操作。
+- **牆角輔助滑移（Corner Assist）**（`src/game.js`）：
+  - `Tank` 碰撞尺寸微調為 `TILE_SIZE * 0.78`，新增 `getColliderAt(x, y)` 與 `tryCornerAssist(axis, delta, collider, padding)`：單軸撞擊牆角且重疊量 `<= TILE_SIZE * 0.48`、且側移後目標通道無障礙時，自動沿垂直軸平滑滑過牆角；面對連續平面牆壁則不偏移，且每步皆驗證不嵌入障礙物。
+  - 修正 `Tank.move()` 面對其他戰車碰撞時統一使用 `collider.getHitbox()`。
+
+### 驗證結果
+
+- 語法檢查：`node --check src/game.js`、`node --check src/game3d.js`、`git diff --check` 全數通過。
+- 碰撞壓力測試（`verify_corner_assist.js`）：
+  - 偏離通道中心 16px 直衝牆角：成功平滑滑入通道，無卡死、無嵌入。
+  - 面對 2 格連續平面牆直衝：橫向偏移量為 `0`（無誤飄移）。
+  - 全 10 關卡 88,272 次多方向移動測試：`0` 次嵌入障礙物。
+- 多視口實機瀏覽器驗證（`844×390` 橫向、`375×812` 與 `390×844` 直向、`768×1024` 平板）：
+  - 四視口皆無水平溢出，`.controls` 預設隱藏，右上 `☰` 按鈕（44×44px）可正常開合選單抽屜（含遮罩與 44px+ 按鈕）。
+  - 虛擬搖桿拖曳時旋鈕偏移正確、放開歸零，射擊鍵可正常觸發。
+  - 瀏覽器 Console `0` 錯誤、網路請求 `0` 失敗。
+
 ## 2026-12-01: 3D 擬真強化與效能回補
 
 ### 問題根因

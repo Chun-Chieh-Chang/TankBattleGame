@@ -7,7 +7,38 @@ window.addEventListener('load', function () {
     const endBtn = document.getElementById('endBtn');
     const fullscreenBtn = document.getElementById('fullscreenBtn');
     const viewBtn = document.getElementById('viewBtn');
+    const menuToggleBtn = document.getElementById('menuToggleBtn');
+    const menuCloseBtn = document.getElementById('menuCloseBtn');
+    const menuBackdrop = document.getElementById('menuBackdrop');
     const loadingOverlay = document.getElementById('loading-overlay');
+
+    let pausedByMenu = false;
+
+    function setMobileMenuOpen(open) {
+        const isOpen = Boolean(open);
+        document.body.classList.toggle('mobile-menu-open', isOpen);
+        if (menuToggleBtn) {
+            menuToggleBtn.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+            menuToggleBtn.setAttribute('aria-label', isOpen ? '關閉選單' : '開啟選單');
+            menuToggleBtn.textContent = isOpen ? '✕' : '☰';
+        }
+        if (menuBackdrop) {
+            menuBackdrop.setAttribute('aria-hidden', isOpen ? 'false' : 'true');
+        }
+        if (isOpen && gameState === 'PLAYING') {
+            gameState = 'PAUSED';
+            pausedByMenu = true;
+            if (pauseBtn) pauseBtn.textContent = '繼續遊戲';
+            pauseBackgroundMusic();
+        } else if (!isOpen && pausedByMenu && gameState === 'PAUSED') {
+            gameState = 'PLAYING';
+            pausedByMenu = false;
+            if (pauseBtn) pauseBtn.textContent = '暫停遊戲';
+            resumeBackgroundMusic();
+        } else if (!isOpen) {
+            pausedByMenu = false;
+        }
+    }
 
     // --- 遊戲設定 ---
     const TILE_SIZE = 48;
@@ -195,6 +226,7 @@ window.addEventListener('load', function () {
     let showAIStats = false; // AI狀態面板顯示開關
     let gameFrame = 0;
     let collisionGrid = []; // 碰撞網格快取，用於優化AI尋路性能
+    const joystickInput = { x: 0, y: 0, active: false };
 
     class InputHandler {
         constructor() {
@@ -240,30 +272,152 @@ window.addEventListener('load', function () {
             });
             window.addEventListener('keyup', (e) => keys[e.code] = false);
 
-            // Touch Controls Support
+            // Touch Controls Support (Virtual Joystick + Multi-touch Shoot)
             this.setupTouchControls();
         }
 
         setupTouchControls() {
-            const bindTouch = (id, code) => {
-                const btn = document.getElementById(id);
-                if (!btn) return;
+            const joystickZone = document.getElementById('joystick-zone');
+            const joystickBase = document.getElementById('joystick-base');
+            const joystickKnob = document.getElementById('joystick-knob');
+            const shootBtn = document.getElementById('btn-shoot');
 
-                const press = (e) => { e.preventDefault(); keys[code] = true; };
-                const release = (e) => { e.preventDefault(); keys[code] = false; };
+            if (joystickZone && joystickBase && joystickKnob) {
+                let activeTouchId = null;
+                let mouseDragging = false;
+                let centerX = 0;
+                let centerY = 0;
+                let maxRadius = 38;
+                const deadzone = 0.14;
 
-                btn.addEventListener('touchstart', press, { passive: false });
-                btn.addEventListener('touchend', release, { passive: false });
-                btn.addEventListener('mousedown', press);
-                btn.addEventListener('mouseup', release);
-                btn.addEventListener('mouseleave', release);
-            };
+                const syncBaseGeometry = () => {
+                    const rect = joystickBase.getBoundingClientRect();
+                    centerX = rect.left + rect.width / 2;
+                    centerY = rect.top + rect.height / 2;
+                    const knobHalf = joystickKnob.offsetWidth ? joystickKnob.offsetWidth / 2 : 24;
+                    maxRadius = Math.max(24, rect.width / 2 - knobHalf * 0.45);
+                };
 
-            bindTouch('btn-up', 'ArrowUp');
-            bindTouch('btn-down', 'ArrowDown');
-            bindTouch('btn-left', 'ArrowLeft');
-            bindTouch('btn-right', 'ArrowRight');
-            bindTouch('btn-shoot', 'Space');
+                const updateStick = (clientX, clientY) => {
+                    const rawDx = clientX - centerX;
+                    const rawDy = clientY - centerY;
+                    const dist = Math.hypot(rawDx, rawDy);
+                    const clampedDist = Math.min(dist, maxRadius);
+                    const angle = Math.atan2(rawDy, rawDx);
+                    const offsetX = dist > 0 ? Math.cos(angle) * clampedDist : 0;
+                    const offsetY = dist > 0 ? Math.sin(angle) * clampedDist : 0;
+
+                    joystickKnob.style.transform = `translate3d(${offsetX.toFixed(1)}px, ${offsetY.toFixed(1)}px, 0)`;
+
+                    const normMag = clampedDist / maxRadius;
+                    if (normMag < deadzone) {
+                        joystickInput.x = 0;
+                        joystickInput.y = 0;
+                        joystickInput.active = false;
+                    } else {
+                        const scaledMag = Math.min(1, (normMag - deadzone) / (1 - deadzone));
+                        joystickInput.x = Math.cos(angle) * scaledMag;
+                        joystickInput.y = Math.sin(angle) * scaledMag;
+                        joystickInput.active = true;
+                    }
+                };
+
+                const resetStick = () => {
+                    activeTouchId = null;
+                    mouseDragging = false;
+                    joystickInput.x = 0;
+                    joystickInput.y = 0;
+                    joystickInput.active = false;
+                    joystickZone.classList.remove('active');
+                    joystickKnob.style.transform = 'translate3d(0, 0, 0)';
+                };
+
+                joystickZone.addEventListener('touchstart', (e) => {
+                    if (activeTouchId !== null) return;
+                    const touch = e.changedTouches[0];
+                    if (!touch) return;
+                    e.preventDefault();
+                    if (!audioInitialized) initAudio();
+                    activeTouchId = touch.identifier;
+                    syncBaseGeometry();
+                    joystickZone.classList.add('active');
+                    updateStick(touch.clientX, touch.clientY);
+                }, { passive: false });
+
+                window.addEventListener('touchmove', (e) => {
+                    if (activeTouchId === null) return;
+                    for (let i = 0; i < e.changedTouches.length; i++) {
+                        const touch = e.changedTouches[i];
+                        if (touch.identifier === activeTouchId) {
+                            e.preventDefault();
+                            updateStick(touch.clientX, touch.clientY);
+                            break;
+                        }
+                    }
+                }, { passive: false });
+
+                const endTouch = (e) => {
+                    if (activeTouchId === null) return;
+                    for (let i = 0; i < e.changedTouches.length; i++) {
+                        if (e.changedTouches[i].identifier === activeTouchId) {
+                            resetStick();
+                            break;
+                        }
+                    }
+                };
+                window.addEventListener('touchend', endTouch, { passive: true });
+                window.addEventListener('touchcancel', endTouch, { passive: true });
+
+                // Desktop / Playwright pointer fallback for testing virtual joystick
+                joystickZone.addEventListener('mousedown', (e) => {
+                    e.preventDefault();
+                    mouseDragging = true;
+                    syncBaseGeometry();
+                    joystickZone.classList.add('active');
+                    updateStick(e.clientX, e.clientY);
+                });
+                window.addEventListener('mousemove', (e) => {
+                    if (!mouseDragging) return;
+                    updateStick(e.clientX, e.clientY);
+                });
+                window.addEventListener('mouseup', () => {
+                    if (mouseDragging) resetStick();
+                });
+                window.addEventListener('blur', resetStick);
+            }
+
+            if (shootBtn) {
+                let shootTouchId = null;
+                const setShooting = (active) => {
+                    keys['Space'] = active;
+                    shootBtn.classList.toggle('active', active);
+                };
+
+                shootBtn.addEventListener('touchstart', (e) => {
+                    e.preventDefault();
+                    if (!audioInitialized) initAudio();
+                    const touch = e.changedTouches[0];
+                    if (touch) shootTouchId = touch.identifier;
+                    setShooting(true);
+                }, { passive: false });
+
+                const releaseShootTouch = (e) => {
+                    if (shootTouchId === null) return;
+                    for (let i = 0; i < e.changedTouches.length; i++) {
+                        if (e.changedTouches[i].identifier === shootTouchId) {
+                            shootTouchId = null;
+                            setShooting(false);
+                            break;
+                        }
+                    }
+                };
+                window.addEventListener('touchend', releaseShootTouch, { passive: true });
+                window.addEventListener('touchcancel', releaseShootTouch, { passive: true });
+
+                shootBtn.addEventListener('mousedown', (e) => { e.preventDefault(); setShooting(true); });
+                shootBtn.addEventListener('mouseup', (e) => { e.preventDefault(); setShooting(false); });
+                shootBtn.addEventListener('mouseleave', () => setShooting(false));
+            }
         }
     }
 
@@ -351,7 +505,7 @@ window.addEventListener('load', function () {
     class Tank {
         constructor(x, y, color, direction = 'up') {
             this.x = x; this.y = y; this.width = TANK_SIZE; this.height = TANK_SIZE;
-            this.collisionSize = TILE_SIZE * 0.8;
+            this.collisionSize = TILE_SIZE * 0.78;
             this.color = color; this.speed = TANK_SPEED; this.direction = direction;
             this.shootCooldown = 0;
             // 平滑移動系統
@@ -396,8 +550,8 @@ window.addEventListener('load', function () {
             return { x: x + offset, y: y + offset, width: this.collisionSize, height: this.collisionSize };
         }
 
-        getCollider() {
-            const rect = this.getHitbox();
+        getColliderAt(x = this.x, y = this.y) {
+            const rect = this.getHitbox(x, y);
 
             // Check Base + Walls：改用 collisionGrid 做 O(1) 網格查詢（通常只需檢查 1~4 格），
             // 取代原本每次移動都要掃描整個 walls 陣列的 O(walls) 做法。
@@ -425,6 +579,60 @@ window.addEventListener('load', function () {
             return null;
         }
 
+        getCollider() {
+            return this.getColliderAt(this.x, this.y);
+        }
+
+        tryCornerAssist(axis, delta, collider, padding) {
+            if (!collider || collider instanceof Tank) return false;
+            const maxAssist = TILE_SIZE * 0.48;
+            const probeStep = Math.sign(delta) * Math.max(Math.abs(delta), 1);
+
+            if (axis === 'x') {
+                const testX = Math.max(0, Math.min(GAME_WIDTH - this.width, this.x + probeStep));
+                const hb = this.getHitbox(testX, this.y);
+                const overlapTop = (collider.y + collider.height) - hb.y;
+                const overlapBottom = (hb.y + hb.height) - collider.y;
+                const dir = overlapTop < overlapBottom ? 1 : -1;
+                const shiftMag = Math.min(overlapTop, overlapBottom);
+                if (shiftMag <= 0 || shiftMag > maxAssist) return false;
+
+                const neededShift = shiftMag + padding;
+                const clearY = this.y + dir * neededShift;
+                if (clearY < 0 || clearY + this.height > GAME_HEIGHT) return false;
+                if (this.getColliderAt(testX, clearY)) return false;
+
+                const step = Math.min(Math.abs(delta), neededShift);
+                const nextY = this.y + dir * step;
+                if (nextY < 0 || nextY + this.height > GAME_HEIGHT) return false;
+                if (this.getColliderAt(this.x, nextY)) return false;
+
+                this.y = nextY;
+                return true;
+            }
+
+            const testY = Math.max(0, Math.min(GAME_HEIGHT - this.height, this.y + probeStep));
+            const hb = this.getHitbox(this.x, testY);
+            const overlapLeft = (collider.x + collider.width) - hb.x;
+            const overlapRight = (hb.x + hb.width) - collider.x;
+            const dir = overlapLeft < overlapRight ? 1 : -1;
+            const shiftMag = Math.min(overlapLeft, overlapRight);
+            if (shiftMag <= 0 || shiftMag > maxAssist) return false;
+
+            const neededShift = shiftMag + padding;
+            const clearX = this.x + dir * neededShift;
+            if (clearX < 0 || clearX + this.width > GAME_WIDTH) return false;
+            if (this.getColliderAt(clearX, testY)) return false;
+
+            const step = Math.min(Math.abs(delta), neededShift);
+            const nextX = this.x + dir * step;
+            if (nextX < 0 || nextX + this.width > GAME_WIDTH) return false;
+            if (this.getColliderAt(nextX, this.y)) return false;
+
+            this.x = nextX;
+            return true;
+        }
+
         move(dx, dy) {
             const padding = 0.01; // Small buffer
             const hitboxOffset = (this.width - this.collisionSize) / 2;
@@ -432,14 +640,20 @@ window.addEventListener('load', function () {
 
             // --- X Axis ---
             if (dx !== 0) {
+                const prevX = this.x;
                 this.x += dx;
                 if (this.x < 0) this.x = 0;
                 else if (this.x + this.width > GAME_WIDTH) this.x = GAME_WIDTH - this.width;
 
                 const collider = this.getCollider();
                 if (collider) {
-                    if (dx > 0) this.x = collider.x - this.collisionSize - hitboxOffset - padding;
-                    else if (dx < 0) this.x = collider.x + collider.width - hitboxOffset + padding;
+                    const colRect = collider.getHitbox ? collider.getHitbox() : collider;
+                    if (dx > 0) this.x = colRect.x - this.collisionSize - hitboxOffset - padding;
+                    else if (dx < 0) this.x = colRect.x + colRect.width - hitboxOffset + padding;
+                    if (Math.abs(this.x - prevX) > 0.05) moved = true;
+                    if (Math.abs(dy) < Math.abs(dx) * 0.5 && this.tryCornerAssist('x', dx, collider, padding)) {
+                        moved = true;
+                    }
                 } else {
                     moved = true;
                 }
@@ -447,14 +661,20 @@ window.addEventListener('load', function () {
 
             // --- Y Axis ---
             if (dy !== 0) {
+                const prevY = this.y;
                 this.y += dy;
                 if (this.y < 0) this.y = 0;
                 else if (this.y + this.height > GAME_HEIGHT) this.y = GAME_HEIGHT - this.height;
 
                 const collider = this.getCollider();
                 if (collider) {
-                    if (dy > 0) this.y = collider.y - this.collisionSize - hitboxOffset - padding;
-                    else if (dy < 0) this.y = collider.y + collider.height - hitboxOffset + padding;
+                    const colRect = collider.getHitbox ? collider.getHitbox() : collider;
+                    if (dy > 0) this.y = colRect.y - this.collisionSize - hitboxOffset - padding;
+                    else if (dy < 0) this.y = colRect.y + colRect.height - hitboxOffset + padding;
+                    if (Math.abs(this.y - prevY) > 0.05) moved = true;
+                    if (Math.abs(dx) < Math.abs(dy) * 0.5 && this.tryCornerAssist('y', dy, collider, padding)) {
+                        moved = true;
+                    }
                 } else {
                     moved = true;
                 }
@@ -713,23 +933,19 @@ window.addEventListener('load', function () {
             let dy = 0;
 
             if (keys['ArrowUp'] || keys['KeyW']) {
-                dy -= 1; this.direction = 'up'; // Prioritize logic or just set? Set direction to last pressed often feels best, but here we just track axes.
+                dy -= 1;
             }
             if (keys['ArrowDown'] || keys['KeyS']) {
-                dy += 1; this.direction = 'down';
+                dy += 1;
             }
             if (keys['ArrowLeft'] || keys['KeyA']) {
-                dx -= 1; this.direction = 'left';
+                dx -= 1;
             }
             if (keys['ArrowRight'] || keys['KeyD']) {
-                dx += 1; this.direction = 'right';
+                dx += 1;
             }
 
-            // Normalize
             if (dx !== 0 || dy !== 0) {
-                // Determine direction based on movement if we want to be precise, or just keep the last key press direction logic above.
-                // The above direction logic is flawed (stops at 'right' if right is pressed).
-                // Better: Set direction based on non-zero movement.
                 if (Math.abs(dx) > Math.abs(dy)) {
                     this.direction = dx > 0 ? 'right' : 'left';
                 } else if (dy !== 0) {
@@ -742,6 +958,22 @@ window.addEventListener('load', function () {
                     dy = (dy / length) * this.speed * timeScale;
                 }
                 this.move(dx, dy);
+            } else if (joystickInput.active) {
+                const jx = joystickInput.x;
+                const jy = joystickInput.y;
+                const mag = Math.hypot(jx, jy);
+                if (mag > 0.001) {
+                    if (Math.abs(jx) > Math.abs(jy)) {
+                        this.direction = jx > 0 ? 'right' : 'left';
+                    } else {
+                        this.direction = jy > 0 ? 'down' : 'up';
+                    }
+                    // Smooth acceleration for fine positioning, full speed past 55% tilt
+                    const speedScale = Math.min(1, mag / 0.55);
+                    dx = (jx / mag) * this.speed * speedScale * timeScale;
+                    dy = (jy / mag) * this.speed * speedScale * timeScale;
+                    this.move(dx, dy);
+                }
             }
 
             if (keys['Space']) this.shoot();
@@ -3326,41 +3558,57 @@ window.addEventListener('load', function () {
         const height = window.innerHeight;
         if (!width || !height) return;
         const dpr = canvas.width / width;
-        const top = width < 600 ? 124 : 76;
-        const panelWidth = Math.min(172, (width - 36) / 2);
-        const panelHeight = 72;
-        const leftX = 12;
-        const rightX = width - panelWidth - 12;
-        const panel = (x, accent) => {
-            ctx.fillStyle = 'rgba(15, 23, 42, 0.76)';
-            ctx.strokeStyle = accent;
-            ctx.lineWidth = 1;
-            ctx.beginPath();
-            ctx.roundRect(x, top, panelWidth, panelHeight, 8);
-            ctx.fill();
-            ctx.stroke();
-        };
-        const text = (value, x, y, color, align = 'left', maxWidth) => {
-            ctx.font = `600 14px ${FONT_UI}`;
-            ctx.textAlign = align;
-            ctx.textBaseline = 'middle';
-            ctx.fillStyle = color;
-            ctx.fillText(value, x, y, maxWidth);
-        };
+        const top = 8;
+        const leftX = 10;
+        const rightReserve = 64; // Reserve space for 44x44 top-right menu toggle button
+        const barWidth = Math.max(200, width - leftX - rightReserve);
+        const barHeight = 38;
+        const isNarrow = width < 440;
+
         ctx.save();
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-        panel(leftX, 'rgba(96, 165, 250, 0.62)');
-        panel(rightX, 'rgba(248, 113, 113, 0.58)');
-        text('生命 ×' + playerLives, leftX + 12, top + 22, COLORS.UI.main, 'left', panelWidth - 24);
-        text('分數 ' + playerScore.toLocaleString(), leftX + 12, top + 50, COLORS.PLAYER.main, 'left', panelWidth - 24);
-        text('關卡 ' + (currentLevel + 1), rightX + 12, top + 22, COLORS.UI.main, 'left', panelWidth - 24);
-        text('敵人 ' + enemies.length, rightX + 12, top + 50, COLORS.ENEMY_NORMAL.main, 'left', panelWidth - 24);
+
+        // Single sleek top status strip to maximize battlefield visibility
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.76)';
+        ctx.strokeStyle = 'rgba(148, 163, 184, 0.32)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.roundRect(leftX, top, barWidth, barHeight, 10);
+        ctx.fill();
+        ctx.stroke();
+
+        const centerY = top + barHeight / 2;
+        const fontSize = 14;
+        ctx.font = `600 ${fontSize}px ${FONT_UI}`;
+        ctx.textBaseline = 'middle';
+
+        const colW = barWidth / 4;
+        const drawItem = (label, colIdx, color, align = 'center') => {
+            ctx.textAlign = align;
+            ctx.fillStyle = color;
+            const x = align === 'left'
+                ? leftX + 12
+                : align === 'right'
+                    ? leftX + barWidth - 12
+                    : leftX + colW * (colIdx + 0.5);
+            ctx.fillText(label, x, centerY, colW - 6);
+        };
+
+        drawItem((isNarrow ? '♥' : '生命 ') + playerLives, 0, COLORS.UI.main, 'left');
+        drawItem((isNarrow ? '' : '分 ') + playerScore.toLocaleString(), 1, COLORS.PLAYER.main, 'center');
+        drawItem((isNarrow ? 'L' : '關卡 ') + (currentLevel + 1), 2, COLORS.UI.main, 'center');
+        drawItem((isNarrow ? '敵' : '敵人 ') + enemies.length, 3, COLORS.ENEMY_NORMAL.main, 'right');
+
         const effects = [];
         if (player?.invincible) effects.push('無敵 ' + Math.ceil(player.invincibilityTimer / 60) + 's');
         if (player?.rapidFire) effects.push('快速 ' + Math.ceil(player.rapidFireTimer / 60) + 's');
         if (player?.armor) effects.push('護甲 ' + Math.ceil(player.armorTimer / 60) + 's');
         if (player?.starInvincible) effects.push('星盾 ' + Math.ceil(player.starInvincibleTimer / 60) + 's');
-        if (effects.length) text(effects.join(' · '), leftX + 4, top + panelHeight + 20, COLORS.UI.accent, 'left', width - 24);
+        if (effects.length) {
+            ctx.textAlign = 'left';
+            ctx.fillStyle = COLORS.UI.accent;
+            ctx.fillText(effects.join(' · '), leftX + 4, top + barHeight + 14, barWidth);
+        }
         ctx.restore();
     }
 
@@ -3531,7 +3779,12 @@ window.addEventListener('load', function () {
                 initAudio(); // 初始化音效
             }
 
-            if (gameState === 'LEVEL_CLEAR') {
+            if (gameState === 'MENU') {
+                currentLevel = 0;
+                init(currentLevel, true, true);
+                setMobileMenuOpen(false);
+            }
+            else if (gameState === 'LEVEL_CLEAR') {
                 console.log(`進入下一關: ${currentLevel} -> ${currentLevel + 1}`);
                 currentLevel++;
                 init(currentLevel, false, true); // 強制開始下一關
@@ -3546,11 +3799,32 @@ window.addEventListener('load', function () {
         }
     });
 
+    if (menuToggleBtn) {
+        menuToggleBtn.addEventListener('click', function (e) {
+            e.stopPropagation();
+            e.target.blur();
+            setMobileMenuOpen(!document.body.classList.contains('mobile-menu-open'));
+        });
+    }
+    if (menuCloseBtn) {
+        menuCloseBtn.addEventListener('click', function (e) {
+            e.stopPropagation();
+            e.target.blur();
+            setMobileMenuOpen(false);
+        });
+    }
+    if (menuBackdrop) {
+        menuBackdrop.addEventListener('click', function () {
+            setMobileMenuOpen(false);
+        });
+    }
+
     startBtn.addEventListener('click', function (e) {
         e.target.blur();
         if (!audioInitialized) { initAudio(); }
         if (!document.fullscreenElement) toggleFullscreen();
 
+        pausedByMenu = false;
         if (gameState === 'MENU' || gameState === 'GAME_OVER' || gameState === 'LEVEL_CLEAR') {
             if (gameState === 'LEVEL_CLEAR') {
                 currentLevel++;
@@ -3564,11 +3838,13 @@ window.addEventListener('load', function () {
             pauseBtn.textContent = '暫停遊戲';
             resumeBackgroundMusic();
         }
+        setMobileMenuOpen(false);
     });
 
     pauseBtn.addEventListener('click', function (e) {
         e.target.blur();
         if (!audioInitialized) { initAudio(); }
+        pausedByMenu = false;
         if (gameState === 'PLAYING') {
             gameState = 'PAUSED';
             pauseBtn.textContent = '繼續遊戲';
@@ -3578,21 +3854,33 @@ window.addEventListener('load', function () {
             gameState = 'PLAYING';
             pauseBtn.textContent = '暫停遊戲';
             resumeBackgroundMusic();
+            setMobileMenuOpen(false);
         }
     });
 
     endBtn.addEventListener('click', function (e) {
         e.target.blur();
+        pausedByMenu = false;
         gameState = 'GAME_OVER';
         pauseBtn.textContent = '暫停遊戲';
         stopBackgroundMusic();
+        setMobileMenuOpen(false);
     });
 
-    if (fullscreenBtn) fullscreenBtn.addEventListener('click', toggleFullscreen);
-    if (viewBtn) viewBtn.addEventListener('click', function (e) {
-        e.target.blur();
-        toggleViewMode();
-    });
+    if (fullscreenBtn) {
+        fullscreenBtn.addEventListener('click', function (e) {
+            e.target.blur();
+            toggleFullscreen();
+            if (isCompactUi()) setMobileMenuOpen(false);
+        });
+    }
+    if (viewBtn) {
+        viewBtn.addEventListener('click', function (e) {
+            e.target.blur();
+            toggleViewMode();
+            if (isCompactUi()) setMobileMenuOpen(false);
+        });
+    }
 
     if (window.Tank3DRenderer) {
         try {

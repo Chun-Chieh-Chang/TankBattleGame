@@ -28,7 +28,13 @@
                 <span>載入材質、光照與 4K 渲染</span>
             </div>
         </div>
-        <div class="controls">
+        <button id="menuToggleBtn" class="mobile-menu-toggle" aria-label="開啟選單" aria-expanded="false" aria-controls="controlsMenu">☰</button>
+        <div id="menuBackdrop" class="menu-backdrop" aria-hidden="true"></div>
+        <div id="controlsMenu" class="controls" role="region" aria-label="遊戲控制選單">
+            <div class="controls-header">
+                <span>遊戲選單</span>
+                <button id="menuCloseBtn" class="menu-close-btn" aria-label="關閉選單">✕</button>
+            </div>
             <button id="startBtn">開始遊戲</button>
             <button id="pauseBtn">暫停遊戲</button>
             <button id="endBtn">結束遊戲</button>
@@ -39,16 +45,13 @@
 
     <!-- Mobile Controls -->
     <div id="touch-controls">
-        <div id="dpad">
-            <button id="btn-up" class="dpad-btn">▲</button>
-            <div class="dpad-middle">
-                <button id="btn-left" class="dpad-btn">◀</button>
-                <button id="btn-right" class="dpad-btn">▶</button>
+        <div id="joystick-zone" role="application" aria-label="虛擬搖桿">
+            <div id="joystick-base">
+                <div id="joystick-knob"></div>
             </div>
-            <button id="btn-down" class="dpad-btn">▼</button>
         </div>
         <div id="action-buttons">
-            <button id="btn-shoot" class="action-btn">⦿</button>
+            <button id="btn-shoot" class="action-btn" aria-label="射擊">⦿</button>
         </div>
     </div>
     <script type="importmap">

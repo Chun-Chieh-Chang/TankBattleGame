@@ -522,9 +522,9 @@ export class Tank3DRenderer {
         this.cameraBasePosition = new THREE.Vector3();
         this.cameraShakeOffset = new THREE.Vector3();
         this.cameraCorners = [];
-        for (const x of [-this.worldWidth / 2 - 5, this.worldWidth / 2 + 5]) {
-            for (const y of [0, 5]) {
-                for (const z of [-this.worldDepth / 2 - 5, this.worldDepth / 2 + 5]) {
+        for (const x of [-this.worldWidth / 2 - 2.5, this.worldWidth / 2 + 2.5]) {
+            for (const y of [0, 4.5]) {
+                for (const z of [-this.worldDepth / 2 - 2.5, this.worldDepth / 2 + 2.5]) {
                     this.cameraCorners.push(new THREE.Vector3(x, y, z));
                 }
             }
@@ -1452,7 +1452,7 @@ export class Tank3DRenderer {
             let fits = true;
             for (const corner of this.cameraCorners) {
                 this.tempVector.copy(corner).project(this.camera);
-                if (Math.abs(this.tempVector.x) > 0.95 || Math.abs(this.tempVector.y) > 0.9) {
+                if (Math.abs(this.tempVector.x) > 0.96 || Math.abs(this.tempVector.y) > 0.94) {
                     fits = false;
                     break;
                 }
