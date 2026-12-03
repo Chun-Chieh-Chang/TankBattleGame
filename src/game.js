@@ -226,12 +226,50 @@ window.addEventListener('load', function () {
     let showAIStats = false; // AI狀態面板顯示開關
     let gameFrame = 0;
     let collisionGrid = []; // 碰撞網格快取，用於優化AI尋路性能
-    const joystickInput = { x: 0, y: 0, active: false };
+    const joystickInput = { x: 0, y: 0, active: false, direction: null, speedScale: 0 };
+    const directionStack = []; // 鍵盤四向按鍵堆疊（最新按鍵優先，杜絕同時雙鍵造成斜角漂移）
+
+    function mapKeyToDirection(code) {
+        if (code === 'ArrowUp' || code === 'KeyW') return 'up';
+        if (code === 'ArrowDown' || code === 'KeyS') return 'down';
+        if (code === 'ArrowLeft' || code === 'KeyA') return 'left';
+        if (code === 'ArrowRight' || code === 'KeyD') return 'right';
+        return null;
+    }
+
+    function pushDirectionKey(dir) {
+        if (!dir) return;
+        const idx = directionStack.indexOf(dir);
+        if (idx !== -1) directionStack.splice(idx, 1);
+        directionStack.push(dir);
+    }
+
+    function removeDirectionKey(dir) {
+        if (!dir) return;
+        const idx = directionStack.indexOf(dir);
+        if (idx !== -1) directionStack.splice(idx, 1);
+    }
+
+    function resolveJoystickDirection(dx, dy, prevDir) {
+        const angle = Math.atan2(dy, dx);
+        const hysteresis = 0.105; // ~6° 遲滯帶，避免手指停在 45° 邊界時頻繁抖動切換
+        const centers = { right: 0, down: Math.PI / 2, left: Math.PI, up: -Math.PI / 2 };
+        if (prevDir && centers[prevDir] !== undefined) {
+            let diff = angle - centers[prevDir];
+            while (diff > Math.PI) diff -= Math.PI * 2;
+            while (diff < -Math.PI) diff += Math.PI * 2;
+            if (Math.abs(diff) <= Math.PI / 4 + hysteresis) return prevDir;
+        }
+        return Math.abs(dx) >= Math.abs(dy)
+            ? (dx >= 0 ? 'right' : 'left')
+            : (dy >= 0 ? 'down' : 'up');
+    }
 
     class InputHandler {
         constructor() {
             window.addEventListener('keydown', (e) => {
                 keys[e.code] = true;
+                if (!e.repeat) pushDirectionKey(mapKeyToDirection(e.code));
 
                 if (e.code === 'KeyF') {
                     toggleFullscreen();
@@ -270,7 +308,13 @@ window.addEventListener('load', function () {
                     }
                 }
             });
-            window.addEventListener('keyup', (e) => keys[e.code] = false);
+            window.addEventListener('keyup', (e) => {
+                keys[e.code] = false;
+                removeDirectionKey(mapKeyToDirection(e.code));
+            });
+            window.addEventListener('blur', () => {
+                directionStack.length = 0;
+            });
 
             // Touch Controls Support (Virtual Joystick + Multi-touch Shoot)
             this.setupTouchControls();
@@ -314,11 +358,15 @@ window.addEventListener('load', function () {
                         joystickInput.x = 0;
                         joystickInput.y = 0;
                         joystickInput.active = false;
+                        joystickInput.direction = null;
+                        joystickInput.speedScale = 0;
                     } else {
                         const scaledMag = Math.min(1, (normMag - deadzone) / (1 - deadzone));
                         joystickInput.x = Math.cos(angle) * scaledMag;
                         joystickInput.y = Math.sin(angle) * scaledMag;
                         joystickInput.active = true;
+                        joystickInput.direction = resolveJoystickDirection(rawDx, rawDy, joystickInput.direction);
+                        joystickInput.speedScale = Math.min(1, scaledMag / 0.45);
                     }
                 };
 
@@ -328,6 +376,8 @@ window.addEventListener('load', function () {
                     joystickInput.x = 0;
                     joystickInput.y = 0;
                     joystickInput.active = false;
+                    joystickInput.direction = null;
+                    joystickInput.speedScale = 0;
                     joystickZone.classList.remove('active');
                     joystickKnob.style.transform = 'translate3d(0, 0, 0)';
                 };
@@ -583,54 +633,137 @@ window.addEventListener('load', function () {
             return this.getColliderAt(this.x, this.y);
         }
 
-        tryCornerAssist(axis, delta, collider, padding) {
-            if (!collider || collider instanceof Tank) return false;
+        findCornerAlignment(desiredDir, step, collider, padding) {
+            if (!collider || collider instanceof Tank) return null;
             const maxAssist = TILE_SIZE * 0.48;
-            const probeStep = Math.sign(delta) * Math.max(Math.abs(delta), 1);
+            const probe = Math.max(step, 1);
 
-            if (axis === 'x') {
-                const testX = Math.max(0, Math.min(GAME_WIDTH - this.width, this.x + probeStep));
+            if (desiredDir === 'left' || desiredDir === 'right') {
+                const signX = desiredDir === 'right' ? 1 : -1;
+                const testX = Math.max(0, Math.min(GAME_WIDTH - this.width, this.x + signX * probe));
                 const hb = this.getHitbox(testX, this.y);
                 const overlapTop = (collider.y + collider.height) - hb.y;
                 const overlapBottom = (hb.y + hb.height) - collider.y;
-                const dir = overlapTop < overlapBottom ? 1 : -1;
+                const dirY = overlapTop < overlapBottom ? 1 : -1;
                 const shiftMag = Math.min(overlapTop, overlapBottom);
-                if (shiftMag <= 0 || shiftMag > maxAssist) return false;
+                if (shiftMag <= 0 || shiftMag > maxAssist) return null;
 
                 const neededShift = shiftMag + padding;
-                const clearY = this.y + dir * neededShift;
-                if (clearY < 0 || clearY + this.height > GAME_HEIGHT) return false;
-                if (this.getColliderAt(testX, clearY)) return false;
+                const clearY = this.y + dirY * neededShift;
+                if (clearY < 0 || clearY + this.height > GAME_HEIGHT) return null;
+                if (this.getColliderAt(testX, clearY)) return null;
 
-                const step = Math.min(Math.abs(delta), neededShift);
-                const nextY = this.y + dir * step;
-                if (nextY < 0 || nextY + this.height > GAME_HEIGHT) return false;
-                if (this.getColliderAt(this.x, nextY)) return false;
-
-                this.y = nextY;
-                return true;
+                return {
+                    alignDir: dirY > 0 ? 'down' : 'up',
+                    axis: 'y',
+                    sign: dirY,
+                    neededShift
+                };
             }
 
-            const testY = Math.max(0, Math.min(GAME_HEIGHT - this.height, this.y + probeStep));
+            const signY = desiredDir === 'down' ? 1 : -1;
+            const testY = Math.max(0, Math.min(GAME_HEIGHT - this.height, this.y + signY * probe));
             const hb = this.getHitbox(this.x, testY);
             const overlapLeft = (collider.x + collider.width) - hb.x;
             const overlapRight = (hb.x + hb.width) - collider.x;
-            const dir = overlapLeft < overlapRight ? 1 : -1;
+            const dirX = overlapLeft < overlapRight ? 1 : -1;
             const shiftMag = Math.min(overlapLeft, overlapRight);
-            if (shiftMag <= 0 || shiftMag > maxAssist) return false;
+            if (shiftMag <= 0 || shiftMag > maxAssist) return null;
 
             const neededShift = shiftMag + padding;
-            const clearX = this.x + dir * neededShift;
-            if (clearX < 0 || clearX + this.width > GAME_WIDTH) return false;
-            if (this.getColliderAt(clearX, testY)) return false;
+            const clearX = this.x + dirX * neededShift;
+            if (clearX < 0 || clearX + this.width > GAME_WIDTH) return null;
+            if (this.getColliderAt(clearX, testY)) return null;
 
-            const step = Math.min(Math.abs(delta), neededShift);
-            const nextX = this.x + dir * step;
-            if (nextX < 0 || nextX + this.width > GAME_WIDTH) return false;
-            if (this.getColliderAt(nextX, this.y)) return false;
+            return {
+                alignDir: dirX > 0 ? 'right' : 'left',
+                axis: 'x',
+                sign: dirX,
+                neededShift
+            };
+        }
 
-            this.x = nextX;
-            return true;
+        // 純四向履帶行駛＋預轉向軌道對齊：
+        // 不變量：每幀位移嚴格平行於 this.direction（零斜角漂移、零螃蟹橫移），
+        // 若轉向被牆角阻擋且鄰側有巷口，則先順著履帶對齊巷口再自動轉入（零堵牆角）。
+        moveCardinal(desiredDir, step) {
+            if (!desiredDir || step <= 0) return false;
+            const padding = 0.01;
+            const hitboxOffset = (this.width - this.collisionSize) / 2;
+
+            const isHorizontal = desiredDir === 'left' || desiredDir === 'right';
+            const sign = (desiredDir === 'right' || desiredDir === 'down') ? 1 : -1;
+            const prevX = this.x;
+            const prevY = this.y;
+
+            const tryX = isHorizontal
+                ? Math.max(0, Math.min(GAME_WIDTH - this.width, this.x + sign * step))
+                : this.x;
+            const tryY = !isHorizontal
+                ? Math.max(0, Math.min(GAME_HEIGHT - this.height, this.y + sign * step))
+                : this.y;
+
+            const collider = this.getColliderAt(tryX, tryY);
+            if (!collider) {
+                this.direction = desiredDir;
+                this.x = tryX;
+                this.y = tryY;
+                this.targetX = this.x;
+                this.targetY = this.y;
+                if (Math.random() < 0.1) {
+                    createParticles(this.x + this.width / 2, this.y + this.height, 1, 'smoke');
+                }
+                return Math.abs(this.x - prevX) > 0.001 || Math.abs(this.y - prevY) > 0.001;
+            }
+
+            // 先確認是否有相鄰開放巷口可對齊（避免貼牆前被微幅位移影響判定）
+            const align = this.findCornerAlignment(desiredDir, step, collider, padding);
+            if (align) {
+                const alignStep = Math.min(step, align.neededShift);
+                const nextX = align.axis === 'x' ? this.x + align.sign * alignStep : this.x;
+                const nextY = align.axis === 'y' ? this.y + align.sign * alignStep : this.y;
+                if (
+                    nextX >= 0 && nextX + this.width <= GAME_WIDTH &&
+                    nextY >= 0 && nextY + this.height <= GAME_HEIGHT &&
+                    !this.getColliderAt(nextX, nextY)
+                ) {
+                    // >1.5px 時讓車頭順向朝對齊方向行駛，徹底消除螃蟹橫移與斜角漂移；
+                    // <=1.5px 的極微小誤差僅做純單軸微調，避免車身出現 1 幀閃爍旋轉。
+                    if (align.neededShift > 1.5) {
+                        this.direction = align.alignDir;
+                    } else {
+                        this.direction = desiredDir;
+                    }
+                    this.x = nextX;
+                    this.y = nextY;
+                    this.targetX = this.x;
+                    this.targetY = this.y;
+                    if (Math.random() < 0.1) {
+                        createParticles(this.x + this.width / 2, this.y + this.height, 1, 'smoke');
+                    }
+                    return true;
+                }
+            }
+
+            // 面對連續平面牆或無可繞行巷口：車頭轉向目標方向並貼齊障礙物邊緣停止
+            this.direction = desiredDir;
+            const colRect = collider.getHitbox ? collider.getHitbox() : collider;
+            if (isHorizontal) {
+                const clampedX = sign > 0
+                    ? colRect.x - this.collisionSize - hitboxOffset - padding
+                    : colRect.x + colRect.width - hitboxOffset + padding;
+                const boundedX = Math.max(0, Math.min(GAME_WIDTH - this.width, clampedX));
+                if (!this.getColliderAt(boundedX, this.y)) this.x = boundedX;
+            } else {
+                const clampedY = sign > 0
+                    ? colRect.y - this.collisionSize - hitboxOffset - padding
+                    : colRect.y + colRect.height - hitboxOffset + padding;
+                const boundedY = Math.max(0, Math.min(GAME_HEIGHT - this.height, clampedY));
+                if (!this.getColliderAt(this.x, boundedY)) this.y = boundedY;
+            }
+            this.targetX = this.x;
+            this.targetY = this.y;
+            return Math.abs(this.x - prevX) > 0.05 || Math.abs(this.y - prevY) > 0.05;
         }
 
         move(dx, dy) {
@@ -651,9 +784,6 @@ window.addEventListener('load', function () {
                     if (dx > 0) this.x = colRect.x - this.collisionSize - hitboxOffset - padding;
                     else if (dx < 0) this.x = colRect.x + colRect.width - hitboxOffset + padding;
                     if (Math.abs(this.x - prevX) > 0.05) moved = true;
-                    if (Math.abs(dy) < Math.abs(dx) * 0.5 && this.tryCornerAssist('x', dx, collider, padding)) {
-                        moved = true;
-                    }
                 } else {
                     moved = true;
                 }
@@ -672,9 +802,6 @@ window.addEventListener('load', function () {
                     if (dy > 0) this.y = colRect.y - this.collisionSize - hitboxOffset - padding;
                     else if (dy < 0) this.y = colRect.y + colRect.height - hitboxOffset + padding;
                     if (Math.abs(this.y - prevY) > 0.05) moved = true;
-                    if (Math.abs(dx) < Math.abs(dy) * 0.5 && this.tryCornerAssist('y', dy, collider, padding)) {
-                        moved = true;
-                    }
                 } else {
                     moved = true;
                 }
@@ -929,51 +1056,24 @@ window.addEventListener('load', function () {
 
             // WASD and Arrow Keys support
             // Normalize diagonal movement? For now, keep simple (one axis dominance or both)
-            let dx = 0;
-            let dy = 0;
+            // 嚴格四向輸入：鍵盤採最新按鍵優先（directionStack），虛擬搖桿採四向遲滯映射，
+            // 確保位移向量永遠與履帶朝向一致，徹底消除斜角漂移。
+            let desiredDir = directionStack.length > 0 ? directionStack[directionStack.length - 1] : null;
+            let speedScale = 1;
 
-            if (keys['ArrowUp'] || keys['KeyW']) {
-                dy -= 1;
-            }
-            if (keys['ArrowDown'] || keys['KeyS']) {
-                dy += 1;
-            }
-            if (keys['ArrowLeft'] || keys['KeyA']) {
-                dx -= 1;
-            }
-            if (keys['ArrowRight'] || keys['KeyD']) {
-                dx += 1;
+            if (!desiredDir) {
+                if (keys['ArrowUp'] || keys['KeyW']) desiredDir = 'up';
+                else if (keys['ArrowDown'] || keys['KeyS']) desiredDir = 'down';
+                else if (keys['ArrowLeft'] || keys['KeyA']) desiredDir = 'left';
+                else if (keys['ArrowRight'] || keys['KeyD']) desiredDir = 'right';
+                else if (joystickInput.active && joystickInput.direction) {
+                    desiredDir = joystickInput.direction;
+                    speedScale = joystickInput.speedScale;
+                }
             }
 
-            if (dx !== 0 || dy !== 0) {
-                if (Math.abs(dx) > Math.abs(dy)) {
-                    this.direction = dx > 0 ? 'right' : 'left';
-                } else if (dy !== 0) {
-                    this.direction = dy > 0 ? 'down' : 'up';
-                }
-
-                const length = Math.sqrt(dx * dx + dy * dy);
-                if (length > 0) {
-                    dx = (dx / length) * this.speed * timeScale;
-                    dy = (dy / length) * this.speed * timeScale;
-                }
-                this.move(dx, dy);
-            } else if (joystickInput.active) {
-                const jx = joystickInput.x;
-                const jy = joystickInput.y;
-                const mag = Math.hypot(jx, jy);
-                if (mag > 0.001) {
-                    if (Math.abs(jx) > Math.abs(jy)) {
-                        this.direction = jx > 0 ? 'right' : 'left';
-                    } else {
-                        this.direction = jy > 0 ? 'down' : 'up';
-                    }
-                    // Smooth acceleration for fine positioning, full speed past 55% tilt
-                    const speedScale = Math.min(1, mag / 0.55);
-                    dx = (jx / mag) * this.speed * speedScale * timeScale;
-                    dy = (jy / mag) * this.speed * speedScale * timeScale;
-                    this.move(dx, dy);
-                }
+            if (desiredDir) {
+                this.moveCardinal(desiredDir, this.speed * speedScale * timeScale);
             }
 
             if (keys['Space']) this.shoot();
