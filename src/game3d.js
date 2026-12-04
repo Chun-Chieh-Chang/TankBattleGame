@@ -217,7 +217,7 @@ function createBrickMaps(anisotropy) {
     const color = makeCanvas(size, size);
     const c = color.getContext('2d');
     const random = seededRandom(9127);
-    c.fillStyle = '#3c332d';
+    c.fillStyle = '#7c7c7c';
     c.fillRect(0, 0, size, size);
     const brickWidth = 64;
     const brickHeight = 32;
@@ -226,18 +226,14 @@ function createBrickMaps(anisotropy) {
         for (let col = -1; col < size / brickWidth + 1; col++) {
             const x = col * brickWidth + offset + 2;
             const y = row * brickHeight + 2;
-            const tone = 104 + Math.floor(random() * 34);
-            c.fillStyle = `rgb(${tone + 24},${tone - 18},${tone - 32})`;
+            // NES 磚塊：橘紅平塗 + 上緣亮橘、下緣暗紅兩階像素明暗
+            c.fillStyle = random() > 0.5 ? '#c84c0c' : '#b8440a';
             c.fillRect(x, y, brickWidth - 4, brickHeight - 4);
-            c.fillStyle = 'rgba(255,220,180,0.12)';
-            c.fillRect(x + 2, y + 2, brickWidth - 8, 2);
-            c.fillStyle = 'rgba(20,12,8,0.22)';
-            c.fillRect(x + 2, y + brickHeight - 6, brickWidth - 8, 2);
+            c.fillStyle = '#fca044';
+            c.fillRect(x, y, brickWidth - 4, 4);
+            c.fillStyle = '#7c0800';
+            c.fillRect(x, y + brickHeight - 8, brickWidth - 4, 4);
         }
-    }
-    for (let i = 0; i < 5000; i++) {
-        c.fillStyle = random() > 0.5 ? 'rgba(255,255,255,0.035)' : 'rgba(0,0,0,0.05)';
-        c.fillRect(random() * size, random() * size, 1.5, 1.5);
     }
 
     const height = makeCanvas(size, size);
@@ -276,9 +272,9 @@ function createSteelMaps(anisotropy) {
     const c = color.getContext('2d');
     const random = seededRandom(4419);
     const gradient = c.createLinearGradient(0, 0, size, size);
-    gradient.addColorStop(0, '#8d999e');
-    gradient.addColorStop(0.45, '#59666b');
-    gradient.addColorStop(1, '#39454a');
+    gradient.addColorStop(0, '#d8d8d8');
+    gradient.addColorStop(0.5, '#bcbcbc');
+    gradient.addColorStop(1, '#9c9c9c');
     c.fillStyle = gradient;
     c.fillRect(0, 0, size, size);
     for (let i = 0; i < 900; i++) {
@@ -289,10 +285,16 @@ function createSteelMaps(anisotropy) {
         c.lineTo(random() * size, y + (random() - 0.5) * 2);
         c.stroke();
     }
-    c.strokeStyle = 'rgba(220,235,238,0.32)';
-    c.lineWidth = 3;
-    c.strokeRect(7, 7, size - 14, size - 14);
-    c.fillStyle = 'rgba(210,225,230,0.45)';
+    // FC 鋼板：外框亮白、內方塊暗灰的經典凸塊造型
+    c.fillStyle = '#f8f8f8';
+    c.fillRect(0, 0, size, 14);
+    c.fillRect(0, 0, 14, size);
+    c.fillStyle = '#7c7c7c';
+    c.fillRect(0, size - 14, size, 14);
+    c.fillRect(size - 14, 0, 14, size);
+    c.fillStyle = '#f8f8f8';
+    c.fillRect(size * 0.3, size * 0.3, size * 0.4, size * 0.4);
+    c.fillStyle = 'rgba(124,124,124,0.9)';
     for (const [x, y] of [[16, 16], [size - 16, 16], [16, size - 16], [size - 16, size - 16]]) {
         c.beginPath();
         c.arc(x, y, 4, 0, Math.PI * 2);
@@ -435,15 +437,16 @@ function createGlowTexture() {
 function createLabelTexture(symbol, color) {
     return canvasTexture(128, (context, size) => {
         context.clearRect(0, 0, size, size);
-        context.fillStyle = 'rgba(8,12,18,0.88)';
+        context.fillStyle = '#000000';
+        context.fillRect(8, 8, size - 16, size - 16);
+        context.strokeStyle = '#f8f8f8';
+        context.lineWidth = 8;
+        context.strokeRect(12, 12, size - 24, size - 24);
         context.strokeStyle = color;
-        context.lineWidth = 5;
-        context.beginPath();
-        context.roundRect(10, 10, size - 20, size - 20, 20);
-        context.fill();
-        context.stroke();
+        context.lineWidth = 6;
+        context.strokeRect(24, 24, size - 48, size - 48);
         context.fillStyle = color;
-        context.font = '700 64px Arial, sans-serif';
+        context.font = '44px "Press Start 2P", monospace';
         context.textAlign = 'center';
         context.textBaseline = 'middle';
         context.fillText(symbol, size / 2, size / 2 + 3);
@@ -484,17 +487,9 @@ function createSkyTexture(theme) {
     return texture;
 }
 
+// FC《Battle City》：純黑戰場、中性白光，不再隨關卡變換彩色天空
 const THEMES = [
-    { sky: 0x101a26, fog: 0x18222b, ground: 0x8a8272, sun: 0xffd7a3, hemiSky: 0xc7dcff, hemiGround: 0x393129, sunPower: 3.1 },
-    { sky: 0x10231d, fog: 0x1b3027, ground: 0x66745a, sun: 0xffe0aa, hemiSky: 0xc9e8d2, hemiGround: 0x263326, sunPower: 2.8 },
-    { sky: 0x1d2330, fog: 0x2b313b, ground: 0x777a78, sun: 0xd8e6ff, hemiSky: 0xd7e5ff, hemiGround: 0x2d3138, sunPower: 2.5 },
-    { sky: 0x211b1b, fog: 0x322725, ground: 0x887565, sun: 0xffc27d, hemiSky: 0xffd8b0, hemiGround: 0x3b2a24, sunPower: 3.2 },
-    { sky: 0x17202b, fog: 0x25303c, ground: 0x707a7d, sun: 0xc8dcff, hemiSky: 0xd5e6ff, hemiGround: 0x29333c, sunPower: 2.3 },
-    { sky: 0x13251c, fog: 0x203629, ground: 0x5f7552, sun: 0xffdf9e, hemiSky: 0xcde7c4, hemiGround: 0x223222, sunPower: 2.7 },
-    { sky: 0x181b24, fog: 0x272b35, ground: 0x6f7073, sun: 0xd7e2ff, hemiSky: 0xc7d5f2, hemiGround: 0x292b31, sunPower: 2.2 },
-    { sky: 0x102530, fog: 0x1c3945, ground: 0x7b8178, sun: 0xffe0ad, hemiSky: 0xc5e9f2, hemiGround: 0x2b3a3c, sunPower: 3.0 },
-    { sky: 0x211d29, fog: 0x302a39, ground: 0x797379, sun: 0xe4d5ff, hemiSky: 0xd9cdf5, hemiGround: 0x302a37, sunPower: 2.4 },
-    { sky: 0x261619, fog: 0x3a2022, ground: 0x77645c, sun: 0xffb17a, hemiSky: 0xffc9a8, hemiGround: 0x351f1d, sunPower: 3.4 }
+    { sky: 0x000000, fog: 0x000000, ground: 0x2a2a2a, sun: 0xffffff, hemiSky: 0xe8e8e8, hemiGround: 0x202020, sunPower: 2.8 }
 ];
 
 export class Tank3DRenderer {
@@ -548,15 +543,15 @@ export class Tank3DRenderer {
         this.renderer.setPixelRatio(this.pixelRatio);
         this.renderer.outputColorSpace = THREE.SRGBColorSpace;
         this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-        this.renderer.toneMappingExposure = 1.12;
+        this.renderer.toneMappingExposure = 1.05;
         this.renderer.shadowMap.enabled = true;
         this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
         this.renderer.shadowMap.autoUpdate = false;
         const maxAnisotropy = Math.min(8, this.renderer.capabilities.getMaxAnisotropy());
 
         this.scene = new THREE.Scene();
-        this.scene.background = new THREE.Color(0x101a26);
-        this.scene.fog = new THREE.FogExp2(0x18222b, 0.0085);
+        this.scene.background = new THREE.Color(0x000000);
+        this.scene.fog = new THREE.FogExp2(0x000000, 0.0085);
         this.camera = new THREE.PerspectiveCamera(48, 16 / 9, 0.1, 800);
         this.camera.position.set(0, 70, 42);
         this.camera.lookAt(this.cameraCenter);
@@ -594,7 +589,7 @@ export class Tank3DRenderer {
         this.composer = new EffectComposer(this.renderer);
         this.composer.setPixelRatio(this.pixelRatio);
         this.composer.addPass(new RenderPass(this.scene, this.camera));
-        this.bloomPass = new UnrealBloomPass(new THREE.Vector2(512, 384), 0.45, 0.55, 0.82);
+        this.bloomPass = new UnrealBloomPass(new THREE.Vector2(512, 384), 0.12, 0.3, 0.92);
         this.composer.addPass(this.bloomPass);
         this.composer.addPass(new OutputPass());
 
@@ -631,22 +626,22 @@ export class Tank3DRenderer {
     }
 
     createMaterials() {
-        const concrete = new THREE.MeshStandardMaterial({ color: 0x64615a, roughness: 0.94, metalness: 0.02, envMapIntensity: 0.35 });
+        const concrete = new THREE.MeshStandardMaterial({ color: 0x7c7c7c, roughness: 0.9, metalness: 0.02, envMapIntensity: 0.35 });
         const darkMetal = new THREE.MeshStandardMaterial({ color: 0x20262a, roughness: 0.5, metalness: 0.72, envMapIntensity: 1.0 });
         const rubber = new THREE.MeshStandardMaterial({ color: 0x141718, roughness: 0.92, metalness: 0.05, envMapIntensity: 0.2 });
-        const brick = new THREE.MeshStandardMaterial({ map: this.brickTexture, normalMap: this.brickNormal, normalScale: new THREE.Vector2(0.9, 0.9), roughness: 0.93, metalness: 0.0, envMapIntensity: 0.35 });
-        const steel = new THREE.MeshStandardMaterial({ map: this.steelTexture, normalMap: this.steelNormal, normalScale: new THREE.Vector2(0.55, 0.55), roughnessMap: this.steelRoughness, roughness: 0.42, metalness: 0.55, envMapIntensity: 1.5 });
+        const brick = new THREE.MeshStandardMaterial({ map: this.brickTexture, normalMap: this.brickNormal, normalScale: new THREE.Vector2(0.6, 0.6), roughness: 0.9, metalness: 0.0, envMapIntensity: 0.25 });
+        const steel = new THREE.MeshStandardMaterial({ map: this.steelTexture, normalMap: this.steelNormal, normalScale: new THREE.Vector2(0.4, 0.4), roughnessMap: this.steelRoughness, roughness: 0.5, metalness: 0.3, envMapIntensity: 0.8 });
         const bush = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.96, metalness: 0.0, envMapIntensity: 0.3, flatShading: true });
         const ground = new THREE.MeshStandardMaterial({ map: this.groundTexture, normalMap: this.groundNormal, normalScale: new THREE.Vector2(0.4, 0.4), color: 0x8a8272, roughness: 0.97, metalness: 0.0, envMapIntensity: 0.3 });
-        const base = new THREE.MeshStandardMaterial({ color: 0x5c625b, roughness: 0.66, metalness: 0.42, envMapIntensity: 0.8 });
-        const baseAccent = new THREE.MeshStandardMaterial({ color: 0xe9c46a, emissive: 0xe9a93b, emissiveIntensity: 0.55, roughness: 0.35, metalness: 0.55, envMapIntensity: 1.0 });
+        const base = new THREE.MeshStandardMaterial({ color: 0xbcbcbc, roughness: 0.7, metalness: 0.2, envMapIntensity: 0.6 });
+        const baseAccent = new THREE.MeshStandardMaterial({ color: 0xf8f8f8, emissive: 0xf8f8f8, emissiveIntensity: 0.08, roughness: 0.5, metalness: 0.2, envMapIntensity: 0.6 });
         return { concrete, darkMetal, rubber, brick, steel, bush, ground, base, baseAccent };
     }
 
     createLighting() {
-        this.hemisphere = new THREE.HemisphereLight(0xc7dcff, 0x393129, 1.15);
+        this.hemisphere = new THREE.HemisphereLight(0xe8e8e8, 0x202020, 1.15);
         this.scene.add(this.hemisphere);
-        this.sun = new THREE.DirectionalLight(0xffd7a3, 3.1);
+        this.sun = new THREE.DirectionalLight(0xffffff, 2.8);
         this.sun.position.set(-24, 38, 18);
         this.sun.castShadow = true;
         this.sun.shadow.mapSize.set(2048, 2048);
@@ -847,18 +842,16 @@ export class Tank3DRenderer {
     getTankMaterials(color) {
         const key = `${color.main}-${color.accent}`;
         if (this.tankMaterials.has(key)) return this.tankMaterials.get(key);
-        const hull = new THREE.MeshPhysicalMaterial({
+        // FC 精靈圖式平塗車身：去掉迷彩貼圖，只保留細微法線起伏
+        const hull = new THREE.MeshStandardMaterial({
             color: color.main,
-            map: this.camoTexture,
             normalMap: this.camoNormal,
-            normalScale: new THREE.Vector2(0.5, 0.5),
-            roughness: 0.58,
-            metalness: 0.35,
-            clearcoat: 0.18,
-            clearcoatRoughness: 0.55,
-            envMapIntensity: 0.85
+            normalScale: new THREE.Vector2(0.25, 0.25),
+            roughness: 0.62,
+            metalness: 0.15,
+            envMapIntensity: 0.6
         });
-        const accent = new THREE.MeshStandardMaterial({ color: color.accent, emissive: color.accent, emissiveIntensity: 0.22, roughness: 0.32, metalness: 0.6, envMapIntensity: 1.1 });
+        const accent = new THREE.MeshStandardMaterial({ color: color.dark || color.accent, roughness: 0.55, metalness: 0.25, envMapIntensity: 0.6 });
         const materials = { hull, accent };
         this.tankMaterials.set(key, materials);
         return materials;
@@ -924,7 +917,7 @@ export class Tank3DRenderer {
         group.add(turret);
         addMesh(this.geometries.headlight, materials.accent, [-0.88, 1.02, -1.93], null, false);
         addMesh(this.geometries.headlight, materials.accent, [0.88, 1.02, -1.93], null, false);
-        const shield = new THREE.Mesh(new THREE.SphereGeometry(2.25, 18, 12), new THREE.MeshBasicMaterial({ color: 0x60a5fa, transparent: true, opacity: 0.14, wireframe: true, depthWrite: false }));
+        const shield = new THREE.Mesh(new THREE.SphereGeometry(2.25, 18, 12), new THREE.MeshBasicMaterial({ color: 0xf8f8f8, transparent: true, opacity: 0.14, wireframe: true, depthWrite: false }));
         shield.position.y = 1.25;
         shield.visible = false;
         group.add(shield);
@@ -951,7 +944,7 @@ export class Tank3DRenderer {
     createBullet(bullet) {
         const group = new THREE.Group();
         const piercing = bullet.type === 'piercing';
-        const color = piercing ? 0xc084fc : 0xffd166;
+        const color = piercing ? 0xf83800 : 0xf8f8f8;
         const coreMaterial = new THREE.MeshBasicMaterial({ color });
         const core = new THREE.Mesh(this.geometries.bullet, coreMaterial);
         group.add(core);
@@ -960,7 +953,7 @@ export class Tank3DRenderer {
         tracer.geometry.rotateX(Math.PI / 2);
         tracer.position.z = 0.72;
         group.add(tracer);
-        const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.glowTexture, color, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false }));
+        const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.glowTexture, color, transparent: true, opacity: 0.35, blending: THREE.AdditiveBlending, depthWrite: false }));
         halo.scale.set(1.5, 1.5, 1.5);
         group.add(halo);
         if (piercing) group.scale.setScalar(1.45);
@@ -971,7 +964,7 @@ export class Tank3DRenderer {
     createPowerUp(powerUp) {
         const group = new THREE.Group();
         const color = new THREE.Color(powerUp.config.color);
-        const material = new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.75, roughness: 0.28, metalness: 0.55, envMapIntensity: 1.0 });
+        const material = new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.25, roughness: 0.4, metalness: 0.3, envMapIntensity: 0.6 });
         const crystal = new THREE.Mesh(this.geometries.powerUp, material);
         crystal.castShadow = true;
         group.add(crystal);
@@ -1170,8 +1163,8 @@ export class Tank3DRenderer {
                 this.dummy.scale.set(scale * 1.25, scale * 0.78, scale * 1.15);
                 this.dummy.updateMatrix();
                 this.bushMesh.setMatrixAt(count, this.dummy.matrix);
-                const green = 0.24 + random() * 0.18;
-                this.bushMesh.setColorAt(count, new THREE.Color(green * 0.72, green, green * 0.48));
+                const tone = random();
+                this.bushMesh.setColorAt(count, this.tempColor.set(tone < 0.33 ? 0x005800 : tone < 0.75 ? 0x00a800 : 0x58d854));
                 count++;
             }
         }
@@ -1235,7 +1228,7 @@ export class Tank3DRenderer {
             mesh.visible = !blinking && !(this.viewMode === 'firstPerson' && tank === player);
             const shield = mesh.userData.shield;
             shield.visible = Boolean(tank.armor || tank.starInvincible);
-            shield.material.color.set(tank.starInvincible ? 0xfacc15 : 0x60a5fa);
+            shield.material.color.set(tank.starInvincible ? 0xf8b800 : 0xf8f8f8);
             shield.material.opacity = tank.starInvincible ? 0.2 + Math.sin(this.elapsed * 0.012) * 0.06 : 0.13;
             shield.rotation.y += dt * 0.0012;
         }
